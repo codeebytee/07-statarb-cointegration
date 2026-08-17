@@ -1,0 +1,1965 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statistical Arbitrage — Cointegration Screening, Kalman Hedge Ratios &amp; OU Timing</title>
+<style>
+/* Light is the base; dark is redefined under BOTH the media query and the
+   explicit toggle, so the toggle wins in either direction. */
+:root{
+  --bg:#f6f8fa; --panel:#ffffff; --panel2:#eef2f6; --ink:#161b24; --dim:#5a6673;
+  --line:#d6dde5; --accent:#1c6dc9; --good:#1a7f4b; --warn:#9a6b00; --bad:#c02f2b;
+  --surface:#fcfcfb; --grid:#dfe5ec;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100;
+  --s5:#e87ba4; --s6:#008300; --s7:#4a3aa7; --s8:#e34948;
+  --neutral:#7a8595; --exhibit:#161b24;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1117; --panel:#161b24; --panel2:#1c2330; --ink:#e6edf3; --dim:#9aa7b4;
+    --line:#2a3341; --accent:#5aa9e6; --good:#4cc38a; --warn:#e3b341; --bad:#f2726f;
+    --surface:#1a1a19; --grid:#2a3341;
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500;
+    --s5:#d55181; --s6:#008300; --s7:#9085e9; --s8:#e66767;
+    --neutral:#8b93a7; --exhibit:#e6edf3;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1117; --panel:#161b24; --panel2:#1c2330; --ink:#e6edf3; --dim:#9aa7b4;
+  --line:#2a3341; --accent:#5aa9e6; --good:#4cc38a; --warn:#e3b341; --bad:#f2726f;
+  --surface:#1a1a19; --grid:#2a3341;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500;
+  --s5:#d55181; --s6:#008300; --s7:#9085e9; --s8:#e66767;
+  --neutral:#8b93a7; --exhibit:#e6edf3;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.5 ui-sans-serif,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+header{padding:16px 20px 8px;border-bottom:1px solid var(--line);position:relative}
+h1{font-size:19px;margin:0 0 4px;padding-right:70px}
+h2{font-size:15px;margin:0 0 10px}
+h3{font-size:13px;margin:14px 0 6px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.sub{color:var(--dim);font-size:12.5px;margin:0}
+nav{display:flex;gap:6px;flex-wrap:wrap;padding:10px 20px 0}
+nav button{background:var(--panel);color:var(--dim);border:1px solid var(--line);
+  border-bottom:none;padding:8px 14px;border-radius:8px 8px 0 0;cursor:pointer;font-size:13px}
+nav button.on{background:var(--panel2);color:var(--ink);font-weight:600}
+main{padding:0 20px 40px}
+.tab{display:none}.tab.on{display:block}
+.wrap{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start;margin-top:14px}
+@media (max-width:900px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.ctl{margin-bottom:11px}
+.ctl label{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:3px}
+.ctl label b{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,input[type=number],input[type=text]{width:100%;background:var(--panel2);color:var(--ink);
+  border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-size:13px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.chk{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink);margin-bottom:5px;cursor:pointer}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px}
+.tile{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+.tile .k{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+.tile .v{font-size:19px;font-variant-numeric:tabular-nums;margin-top:2px}
+.tile .n{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.plot{width:100%;height:320px}
+.plot.tall{height:430px}
+.plot.short{height:240px}
+table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:5px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--dim);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;cursor:pointer}
+th.sorted{color:var(--accent)}
+.scroll{overflow-x:auto;max-height:420px;overflow-y:auto}
+details{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+summary{cursor:pointer;color:var(--accent);font-size:12.5px}
+details p{color:var(--dim);font-size:12.5px;margin:8px 0 0}
+details ul{color:var(--dim);font-size:12.5px;margin:8px 0 0 16px;padding:0}
+.banner{border-radius:8px;padding:9px 11px;font-size:12.5px;margin-bottom:12px;border:1px solid;display:none}
+.banner.on{display:block}
+.banner.warn{background:color-mix(in srgb,var(--warn) 12%,transparent);border-color:var(--warn);color:var(--warn)}
+.banner.bad{background:color-mix(in srgb,var(--bad) 12%,transparent);border-color:var(--bad);color:var(--bad)}
+.banner.info{background:color-mix(in srgb,var(--accent) 10%,transparent);border-color:var(--accent);color:var(--accent)}
+.pill{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11px;border:1px solid var(--line);color:var(--dim)}
+.pill.live{color:var(--good);border-color:var(--good)}
+.pill.pre{color:var(--accent);border-color:var(--accent)}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+button.act{background:var(--panel2);color:var(--ink);border:1px solid var(--line);
+  border-radius:6px;padding:5px 9px;font-size:12px;cursor:pointer}
+button.act:hover{border-color:var(--accent)}
+button.act.danger:hover{border-color:var(--bad);color:var(--bad)}
+footer{border-top:1px solid var(--line);padding:14px 20px;color:var(--dim);font-size:12px}
+a{color:var(--accent)}
+.status{font-size:11.5px;color:var(--dim);min-height:16px;margin-top:4px}
+.good{color:var(--good)}.bad{color:var(--bad)}.warnc{color:var(--warn)}
+#themeBtn{position:absolute;right:18px;top:14px;background:var(--panel);color:var(--dim);
+  border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:var(--dim);margin-top:6px}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.note{font-size:11.5px;color:var(--dim);margin-top:6px}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.kv{display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;border-bottom:1px dotted var(--line)}
+.kv span:last-child{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header>
+  <h1>Statistical arbitrage: what survives the multiple-comparisons trap?</h1>
+  <p class="sub">A 33-name universe, 528 simultaneous cointegration tests, Kalman hedge ratios, an Ornstein–Uhlenbeck spread model, and a backtest that charges commission, slippage and stock borrow. Every threshold below reruns the actual engine in your browser.</p>
+  <button id="themeBtn">Light</button>
+</header>
+
+<nav>
+  <button data-tab="screen" class="on">The screen</button>
+  <button data-tab="pair">Pair lab</button>
+  <button data-tab="thresh">Threshold surface</button>
+  <button data-tab="ou">OU bands</button>
+  <button data-tab="decay">Out-of-sample decay</button>
+  <button data-tab="stress">Break it</button>
+</nav>
+
+<main>
+
+<!-- ==================== SCREEN ==================== -->
+<section class="tab on" id="tab-screen">
+  <div class="wrap">
+    <div>
+      <div class="card">
+        <h2>Controls <span class="pill live">live</span></h2>
+        <div class="ctl">
+          <label>Multiplicity correction</label>
+          <select id="cMethod">
+            <option value="none">None — raw p &lt; α</option>
+            <option value="bonferroni">Bonferroni (family-wise error)</option>
+            <option value="benjamini_hochberg" selected>Benjamini–Hochberg (FDR)</option>
+            <option value="benjamini_yekutieli">Benjamini–Yekutieli (FDR, any dependence)</option>
+          </select>
+        </div>
+        <div class="ctl">
+          <label>Significance level α <b id="vAlpha">0.05</b></label>
+          <input type="range" id="cAlpha" min="0.005" max="0.25" step="0.005" value="0.05">
+        </div>
+        <div class="ctl">
+          <label>Engle–Granger p-value</label>
+          <select id="cPsrc">
+            <option value="cons" selected>Conservative (worse of both directions)</option>
+            <option value="opt">Optimistic (best direction, the usual mistake)</option>
+          </select>
+        </div>
+        <div class="ctl">
+          <label>Pairs shown</label>
+          <select id="cSector">
+            <option value="all" selected>All 528 pairs</option>
+            <option value="same">Same sector only</option>
+            <option value="cross">Cross-sector only</option>
+          </select>
+        </div>
+        <label class="chk"><input type="checkbox" id="cJoh"> Also require Johansen trace rejection</label>
+        <label class="chk"><input type="checkbox" id="cEcon"> Also require the economic filters (half-life, β, crossings)</label>
+        <div class="btns">
+          <button class="act" id="bScreenReset">Reset</button>
+          <button class="act danger" id="bNaive">Show me the naive version</button>
+        </div>
+        <p class="status" id="sScreen"></p>
+      </div>
+      <div class="card">
+        <h3>The arithmetic</h3>
+        <div class="kv"><span>Tests run</span><span id="kTests">528</span></div>
+        <div class="kv"><span>Expected false positives</span><span id="kExp">26.4</span></div>
+        <div class="kv"><span>Discoveries on real data</span><span id="kRaw">–</span></div>
+        <div class="kv"><span>Discoveries on pure noise</span><span id="kNull">–</span></div>
+        <div class="kv"><span>Storey π₀ (null fraction)</span><span id="kPi0">–</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="banner" id="bnScreen"></div>
+      <div class="card">
+        <div class="hd"><h2>Adjusted p-value, every pair</h2><span class="pill live">corrections computed live</span></div>
+        <div id="pScreenHeat" class="plot tall"></div>
+        <p class="note">Darker is more significant. A cell outlined in white cleared every filter currently switched on. The diagonal is blank — a series is not cointegrated with itself in any useful sense.</p>
+        <details><summary>What am I looking at?</summary>
+          <p>Every square is one pair of tickers, coloured by how strongly the data reject the hypothesis that the two prices drift apart forever. The trap this whole page is about: with 33 names you are running 528 tests at once, so at a 5% threshold roughly 26 pairs come back "significant" even if <em>nothing in the universe is cointegrated at all</em>. Switch the correction from "None" to Benjamini–Hochberg and watch how many survive.</p>
+          <p>The colour scale is the <em>adjusted</em> p-value, so the same threshold α applies whichever correction is selected.</p>
+        </details>
+      </div>
+      <div class="row" style="gap:14px;flex-wrap:wrap">
+        <div class="card" style="min-width:300px">
+          <h2>p-value histogram</h2>
+          <div id="pHist" class="plot short"></div>
+          <p class="note">Under the global null this is flat. A real signal shows up as a spike in the leftmost bins that the dashed uniform line cannot explain.</p>
+        </div>
+        <div class="card" style="min-width:300px">
+          <h2>Control group: the same screen on random walks <span class="pill pre">precomputed</span></h2>
+          <div id="pNull" class="plot short"></div>
+          <p class="note">Independent driftless random walks, screened by the identical procedure. Every discovery here is false by construction.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>Surviving pairs</h2><span class="pill live">live</span></div>
+        <div class="scroll"><table id="tScreen"></table></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== PAIR LAB ==================== -->
+<section class="tab" id="tab-pair">
+  <div class="wrap">
+    <div>
+      <div class="card">
+        <h2>Pair <span class="pill live">backtest reruns live</span></h2>
+        <div class="ctl">
+          <label>Pair</label>
+          <select id="cPair"></select>
+        </div>
+        <div class="ctl">
+          <label>Entry |z| <b id="vEntry">2.0</b></label>
+          <input type="range" id="cEntry" min="0.25" max="4" step="0.05" value="2">
+        </div>
+        <div class="ctl">
+          <label>Exit |z| <b id="vExit">0.5</b></label>
+          <input type="range" id="cExit" min="0" max="3" step="0.05" value="0.5">
+        </div>
+        <div class="ctl">
+          <label>Stop-out |z| <b id="vStop">4.0</b></label>
+          <input type="range" id="cStop" min="1" max="8" step="0.1" value="4">
+        </div>
+        <div class="ctl">
+          <label>Max holding days <b id="vHold">60</b></label>
+          <input type="range" id="cHold" min="5" max="250" step="5" value="60">
+        </div>
+        <h3>Costs</h3>
+        <div class="ctl">
+          <label>Commission + slippage, one way <b id="vCost">5 bp</b></label>
+          <input type="range" id="cCost" min="0" max="50" step="0.5" value="5">
+        </div>
+        <div class="ctl">
+          <label>Stock borrow, annual <b id="vBorrow">50 bp</b></label>
+          <input type="range" id="cBorrow" min="0" max="1000" step="10" value="50">
+        </div>
+        <h3>Realism switches</h3>
+        <div class="ctl">
+          <label>Execution lag</label>
+          <select id="cLag">
+            <option value="1" selected>1 day (signal at close, fill next close)</option>
+            <option value="0">0 days (fill at the signal's own close)</option>
+            <option value="2">2 days</option>
+          </select>
+        </div>
+        <label class="chk"><input type="checkbox" id="cBreak" checked> Cointegration-breakdown stop</label>
+        <div class="btns">
+          <button class="act" id="bPairReset">Reset to config defaults</button>
+          <button class="act" id="bUseOU">Use OU-optimal bands</button>
+        </div>
+        <p class="status" id="sPair"></p>
+      </div>
+      <div class="card">
+        <h3>Fitted on the training window</h3>
+        <div class="kv"><span>Half-life (OU, bias-corrected)</span><span id="kHL">–</span></div>
+        <div class="kv"><span>σ<sub>eq</sub> of the spread</span><span id="kSeq">–</span></div>
+        <div class="kv"><span>Kalman δ</span><span id="kDelta">–</span></div>
+        <div class="kv"><span>Observation variance V<sub>e</sub></span><span id="kVe">–</span></div>
+        <div class="kv"><span>Engle–Granger p (full sample)</span><span id="kEG">–</span></div>
+        <div class="kv"><span>Cleared every filter?</span><span id="kTrad">–</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="banner" id="bnPair"></div>
+      <div class="card">
+        <div class="tiles" id="pairTiles"></div>
+        <p class="note" id="pairNote"></p>
+      </div>
+      <div class="card">
+        <h2>Spread, bands and trades</h2>
+        <div id="pSpread" class="plot tall"></div>
+        <p class="note">Shaded grey: the breakdown monitor has halted trading. Vertical dashed line: the end of the training window — nothing left of it is traded.</p>
+        <details><summary>What am I looking at?</summary>
+          <p>The z-score is the Kalman filter's own standardised forecast error: how far today's price of A is from what the filter expected given B, divided by the uncertainty it expected. The strategy fades big values — sell the spread above +entry, buy it below −entry — and closes as it comes back toward zero.</p>
+          <p>Both the level and the scale are causal: they use information up to yesterday only. That is why the line is not centred on zero everywhere and why it looks less tidy than the rebuilt full-sample residual most write-ups plot.</p>
+        </details>
+      </div>
+      <div class="card">
+        <h2>Equity curve, net and gross of costs</h2>
+        <div id="pEquity" class="plot"></div>
+        <p class="note">Capital is $1 gross. The gap between the two lines is what the desk pays to find out whether the signal works.</p>
+      </div>
+      <div class="row" style="gap:14px;flex-wrap:wrap">
+        <div class="card" style="min-width:320px;flex:1">
+          <h2>Prices and the Kalman hedge ratio</h2>
+          <div id="pPrices" class="plot"></div>
+        </div>
+        <div class="card" style="min-width:320px;flex:1">
+          <h2>Rolling half-life</h2>
+          <div id="pHalfLife" class="plot"></div>
+          <p class="note">Estimated on a trailing window of the spread. Where it climbs above the tradeable band the pair has stopped mean-reverting on any horizon a book can hold.</p>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Trades</h2>
+        <div class="scroll"><table id="tTrades"></table></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== THRESHOLD SURFACE ==================== -->
+<section class="tab" id="tab-thresh">
+  <div class="wrap">
+    <div>
+      <div class="card">
+        <h2>Surface <span class="pill live">every cell is a live backtest</span></h2>
+        <div class="ctl">
+          <label>Pair</label>
+          <select id="cPair2"></select>
+        </div>
+        <div class="ctl">
+          <label>Metric</label>
+          <select id="cMetric">
+            <option value="sharpe_net" selected>Net Sharpe</option>
+            <option value="sharpe_gross">Gross Sharpe</option>
+            <option value="trades_per_year">Trades per year</option>
+            <option value="cost_drag_annual">Annual cost drag</option>
+            <option value="time_in_market">Time in market</option>
+            <option value="max_dd">Max drawdown</option>
+          </select>
+        </div>
+        <div class="ctl">
+          <label>Commission + slippage, one way <b id="vCost2">5 bp</b></label>
+          <input type="range" id="cCost2" min="0" max="50" step="0.5" value="5">
+        </div>
+        <div class="ctl">
+          <label>Stop-out |z| <b id="vStop2">4.0</b></label>
+          <input type="range" id="cStop2" min="1" max="8" step="0.1" value="4">
+        </div>
+        <p class="status" id="sThresh"></p>
+      </div>
+      <div class="card">
+        <h3>Reading a surface honestly</h3>
+        <div class="kv"><span>Cells evaluated</span><span id="kCells">–</span></div>
+        <div class="kv"><span>Best cell</span><span id="kBest">–</span></div>
+        <div class="kv"><span>Best-cell Sharpe</span><span id="kBestS">–</span></div>
+        <div class="kv"><span>Median cell Sharpe</span><span id="kMedS">–</span></div>
+        <div class="kv"><span>Sharpe standard error</span><span id="kSE2">–</span></div>
+        <p class="note">If the best cell beats the median by less than one standard error, the maximum is noise with a location.</p>
+      </div>
+    </div>
+    <div>
+      <div class="banner" id="bnThresh"></div>
+      <div class="card">
+        <div class="hd"><h2>Entry × exit threshold surface</h2><span class="pill live">live</span></div>
+        <div id="pSurf" class="plot tall"></div>
+        <p class="note">Blank cells are combinations where the exit is not inside the entry, which is not a strategy.</p>
+        <details><summary>What am I looking at?</summary>
+          <p>Each cell is a complete backtest of the selected pair at that entry and exit threshold, recomputed in your browser when you move a slider. Look for a <em>plateau</em>, not a peak. The same fifteen years of data produce all sixty cells, so the best one is the maximum of sixty correlated noisy draws and is biased upward by construction — the same multiple-comparisons problem as the pair screen, one level down.</p>
+        </details>
+      </div>
+      <div class="card">
+        <h2>Cross-section at the chosen exit</h2>
+        <div id="pSurfSlice" class="plot short"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== OU BANDS ==================== -->
+<section class="tab" id="tab-ou">
+  <div class="wrap">
+    <div>
+      <div class="card">
+        <h2>Where should the band be? <span class="pill live">first-passage integrals, live</span></h2>
+        <div class="ctl">
+          <label>Half-life, days <b id="vHLb">60</b></label>
+          <input type="range" id="cHLb" min="2" max="400" step="1" value="60">
+        </div>
+        <div class="ctl">
+          <label><span>σ<sub>eq</sub> of the spread, %</span> <b id="vSeq">6.0</b></label>
+          <input type="range" id="cSeq" min="0.2" max="30" step="0.1" value="6">
+        </div>
+        <div class="ctl">
+          <label>Round-trip cost <b id="vRT">20 bp</b></label>
+          <input type="range" id="cRT" min="0" max="400" step="5" value="20">
+        </div>
+        <div class="ctl">
+          <label>Exit |z| <b id="vExitB">0.5</b></label>
+          <input type="range" id="cExitB" min="0" max="2" step="0.05" value="0.5">
+        </div>
+        <div class="ctl">
+          <label>Load a fitted pair</label>
+          <select id="cPair3"></select>
+        </div>
+        <p class="status" id="sOU"></p>
+      </div>
+      <div class="card">
+        <h3>At the optimum</h3>
+        <div class="kv"><span>Optimal entry |z|</span><span id="kEntryOpt">–</span></div>
+        <div class="kv"><span>Cost in σ<sub>eq</sub></span><span id="kCostZ">–</span></div>
+        <div class="kv"><span>Expected cycle</span><span id="kCycle">–</span></div>
+        <div class="kv"><span>Trades per year</span><span id="kTPY">–</span></div>
+        <div class="kv"><span>Profit per trade</span><span id="kPPT">–</span></div>
+        <div class="kv"><span>Expected return per year</span><span id="kRPY">–</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="banner" id="bnOU"></div>
+      <div class="card">
+        <div class="hd"><h2>Expected return per unit time vs entry threshold</h2><span class="pill live">live</span></div>
+        <div id="pBand" class="plot tall"></div>
+        <details><summary>What am I looking at?</summary>
+          <p>A trade cycle has two legs: waiting flat for the spread to reach the entry band, then holding until it comes back to the exit level. Both expected times come from the Ornstein–Uhlenbeck first-passage integrals, which depend only on the mean-reversion speed once distances are measured in standard deviations. Each completed cycle earns the band width minus the round-trip cost.</p>
+          <p>Two things to try. Set the cost to zero: the optimum sits near <em>one</em> standard deviation, not the two everyone hardcodes, because waiting for a rare dislocation wastes more time than the extra width is worth. Then push the cost up: the optimum moves out and the achievable return collapses faster than linearly, until no threshold is profitable at all and the panel says so instead of printing a number.</p>
+        </details>
+      </div>
+      <div class="card">
+        <h2>Cycle decomposition</h2>
+        <div id="pCycle" class="plot short"></div>
+        <p class="note">Waiting time dominates at wide bands; holding time dominates at tight ones. The optimum is where the sum stops being worth the extra width.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== DECAY ==================== -->
+<section class="tab" id="tab-decay">
+  <div class="wrap">
+    <div>
+      <div class="card">
+        <h2>Does the screen predict anything? <span class="pill pre">precomputed</span></h2>
+        <p class="sub" id="decayBlurb"></p>
+        <div class="ctl">
+          <label>Show</label>
+          <select id="cDecayView">
+            <option value="p" selected>p-value, first half vs second</option>
+            <option value="hl">Half-life, first half vs second</option>
+          </select>
+        </div>
+        <p class="status" id="sDecay"></p>
+      </div>
+      <div class="card">
+        <h3>The verdict</h3>
+        <div class="kv"><span>Rank correlation across halves</span><span id="kRank">–</span></div>
+        <div class="kv"><span>Top pairs carried forward</span><span id="kTopN">–</span></div>
+        <div class="kv"><span>Still significant out of sample</span><span id="kSurv">–</span></div>
+        <div class="kv"><span>Expected by chance alone</span><span id="kChance">–</span></div>
+        <div class="kv"><span>Mean in-sample Sharpe</span><span id="kIS">–</span></div>
+        <div class="kv"><span>Mean out-of-sample Sharpe</span><span id="kOOS">–</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="hd"><h2>First half vs second half</h2><span class="pill pre">precomputed</span></div>
+        <div id="pDecay" class="plot tall"></div>
+        <p class="note">Each dot is a pair. If cointegration were a stable property of these names, the cloud would hug the diagonal.</p>
+        <details><summary>What am I looking at?</summary>
+          <p>The universe is cut in half by date. Every pair is screened on the first half and again on the second, with no information crossing between them. A screen can be perfectly implemented and still select nothing that persists — and those two questions have completely different answers here.</p>
+        </details>
+      </div>
+      <div class="card">
+        <h2>The pairs the screen picked, traded out of sample</h2>
+        <div id="pDecayBars" class="plot"></div>
+        <p class="note">In-sample Sharpe is what the selection saw. Out-of-sample Sharpe is what it bought.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== STRESS ==================== -->
+<section class="tab" id="tab-stress">
+  <div class="wrap">
+    <div>
+      <div class="card">
+        <h2>Push it until it breaks <span class="pill live">live</span></h2>
+        <div class="ctl">
+          <label>Pair</label>
+          <select id="cPair4"></select>
+        </div>
+        <div class="ctl">
+          <label>Entry |z| <b id="vEntryS">2.0</b></label>
+          <input type="range" id="cEntryS" min="0.25" max="4" step="0.05" value="2">
+        </div>
+        <div class="btns">
+          <button class="act danger" id="bLookahead">Remove the execution lag</button>
+          <button class="act danger" id="bNoStop">Remove the breakdown stop</button>
+          <button class="act danger" id="bFree">Make trading free</button>
+          <button class="act" id="bStressReset">Restore honesty</button>
+        </div>
+        <p class="status" id="sStress"></p>
+      </div>
+      <div class="card">
+        <h3>What each switch is worth, in Sharpe</h3>
+        <div class="kv"><span>Honest configuration</span><span id="kHonest">–</span></div>
+        <div class="kv"><span>+ fill at the signal's own close</span><span id="kNoLag">–</span></div>
+        <div class="kv"><span>+ no breakdown stop</span><span id="kNoBrk">–</span></div>
+        <div class="kv"><span>+ zero costs</span><span id="kNoCost">–</span></div>
+        <div class="kv"><span>All three at once</span><span id="kAll">–</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="banner" id="bnStress"></div>
+      <div class="card">
+        <div class="hd"><h2>Net Sharpe vs transaction cost</h2><span class="pill live">live</span></div>
+        <div id="pCostCurve" class="plot"></div>
+        <p class="note">Where the curve crosses zero is the cost level at which this pair stops being a strategy. Compare it to what a real desk pays.</p>
+      </div>
+      <div class="card">
+        <div class="hd"><h2>Best of N: the selection bias, measured</h2><span class="pill live">live</span></div>
+        <div id="pBestOfN" class="plot"></div>
+        <p class="note" id="bestOfNNote"></p>
+        <details><summary>What am I looking at?</summary>
+          <p>Every pair the app ships, backtested at the current entry threshold. The winner's Sharpe is not an estimate of the winner's edge — it is the maximum of a set of noisy draws, and the maximum of noise is positive. The deflated Sharpe ratio asks the only question that matters: given that this number was the best of many tries, what is the probability the underlying edge is above zero?</p>
+        </details>
+      </div>
+      <div class="card">
+        <h2>Equity curves, all pairs at these settings</h2>
+        <div id="pAllEquity" class="plot"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <span id="footMeta"></span>
+  · Backtests, multiplicity corrections, the OU fit and the first-passage band optimiser run <strong>live in JavaScript</strong> from a port of <code>src/</code>; the 528-pair Engle–Granger screen, the random-walk control and the decay study are <strong>precomputed</strong> by <code>scripts/make_results.py</code>.
+  · <a href="https://github.com/codeebytee/07-statarb-cointegration">Source and write-up on GitHub</a>
+</footer>
+
+<script src="vendor/plotly-cartesian.min.js"></script>
+<script>
+if (typeof Plotly === 'undefined') {
+  document.write('<script src="https://cdn.plot.ly/plotly-cartesian-2.35.2.min.js"><\/script>');
+}
+</script>
+<script src="data.js"></script>
+<script>
+"use strict";
+/* ==========================================================================
+   A JavaScript port of src/. Same algorithms, same conventions, so the page
+   can rerun the real engine on every slider move instead of interpolating a
+   stored grid. scripts/check_page.py extracts this object, runs it under Node
+   against the shipped inputs, and asserts it agrees with the Python library.
+   ========================================================================== */
+const V = {
+
+/* --- normal distribution -------------------------------------------------
+   Hart's rational approximation: full double precision, which matters because
+   the first-passage integrand below is Phi(u) e^{u^2/2} and the exponential
+   amplifies any error in Phi at large u. */
+normCdf: function(x){
+  const y = Math.abs(x);
+  if (y > 37) return x > 0 ? 1 : 0;
+  const e = Math.exp(-y * y / 2);
+  let v;
+  if (y < 7.07106781186547){
+    let b = 0.0352624965998911 * y + 0.700383064443688;
+    b = b * y + 6.37396220353165;   b = b * y + 33.912866078383;
+    b = b * y + 112.079291497871;   b = b * y + 221.213596169931;
+    b = b * y + 220.206867912376;
+    let c = 0.0883883476483184 * y + 1.75566716318264;
+    c = c * y + 16.064177579207;    c = c * y + 86.7807322029461;
+    c = c * y + 296.564248779674;   c = c * y + 637.333633378831;
+    c = c * y + 793.826512519948;   c = c * y + 440.413735824752;
+    v = e * b / c;
+  } else {
+    const d = y + 1 / (y + 2 / (y + 3 / (y + 4 / (y + 0.65))));
+    v = e / (d * 2.506628274631);
+  }
+  return x > 0 ? 1 - v : v;
+},
+
+/* Acklam's inverse normal, refined once by Halley. Used only by the deflated
+   Sharpe ratio, but that number is a probability quoted to two decimals so the
+   refinement is not decoration. */
+normPpf: function(p){
+  if (!(p > 0 && p < 1)) return p <= 0 ? -Infinity : Infinity;
+  const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
+             1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+  const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02,
+             6.680131188771972e+01, -1.328068155288572e+01];
+  const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
+             -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+  const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00,
+             3.754408661907416e+00];
+  const pl = 0.02425;
+  let q, r, x;
+  if (p < pl){
+    q = Math.sqrt(-2 * Math.log(p));
+    x = (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) /
+        ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+  } else if (p <= 1 - pl){
+    q = p - 0.5; r = q * q;
+    x = (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q /
+        (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+  } else {
+    q = Math.sqrt(-2 * Math.log(1 - p));
+    x = -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) /
+         ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+  }
+  const e = V.normCdf(x) - p;
+  const u = e * Math.sqrt(2 * Math.PI) * Math.exp(x * x / 2);
+  return x - u / (1 + x * u / 2);
+},
+
+/* --- multiplicity --------------------------------------------------------
+   Port of src/models/multiple_testing.correct. Adjusted p-values, so that
+   "adjusted <= alpha" is the decision rule for every method including the
+   step-up ones. */
+correct: function(p, method, alpha){
+  const m = p.length;
+  if (m === 0) return {adjusted: [], reject: [], nReject: 0};
+  let adj;
+  if (method === 'none'){
+    adj = p.slice();
+  } else if (method === 'bonferroni'){
+    adj = p.map(v => Math.min(1, Math.max(0, v * m)));
+  } else if (method === 'benjamini_hochberg' || method === 'benjamini_yekutieli'){
+    let c = 1;
+    if (method === 'benjamini_yekutieli'){ c = 0; for (let i = 1; i <= m; i++) c += 1 / i; }
+    const order = p.map((v, i) => i).sort((i, j) => p[i] - p[j]);
+    const sorted = new Array(m);
+    for (let k = 0; k < m; k++) sorted[k] = p[order[k]] * m * c / (k + 1);
+    // Monotone from the largest down: without this a step-up procedure can
+    // hand back a smaller adjusted p-value for a larger raw one.
+    for (let k = m - 2; k >= 0; k--) sorted[k] = Math.min(sorted[k], sorted[k + 1]);
+    adj = new Array(m);
+    for (let k = 0; k < m; k++) adj[order[k]] = Math.min(1, Math.max(0, sorted[k]));
+  } else {
+    throw new Error('unknown correction ' + method);
+  }
+  const reject = adj.map(v => v <= alpha);
+  let n = 0; for (let i = 0; i < m; i++) if (reject[i]) n++;
+  return {adjusted: adj, reject: reject, nReject: n};
+},
+
+storeyPi0: function(p, lam){
+  lam = lam === undefined ? 0.5 : lam;
+  const m = p.length;
+  if (!m) return NaN;
+  let k = 0; for (let i = 0; i < m; i++) if (p[i] > lam) k++;
+  return k / (m * (1 - lam));
+},
+
+/* --- Ornstein-Uhlenbeck --------------------------------------------------
+   Port of src/models/ou.fit_ou: conditional MLE through the exact AR(1)
+   transition, with the Marriott-Pope bias correction on phi. Skipping that
+   correction shortens every reported half-life in the flattering direction. */
+/* Neumaier compensated summation. numpy sums pairwise, so a naive left-to-right
+   loop here drifts from the Python answer by ~1e-9 over a few thousand terms -
+   enough to fail the parity check on kappa. Compensating costs one add. */
+_sum: function(f, n){
+  let s = 0, c = 0;
+  for (let i = 0; i < n; i++){
+    const v = f(i), t = s + v;
+    c += Math.abs(s) >= Math.abs(v) ? (s - t) + v : (v - t) + s;
+    s = t;
+  }
+  return s + c;
+},
+
+fitOU: function(x, dt){
+  dt = dt || 1;
+  const v = [];
+  for (let i = 0; i < x.length; i++) if (Number.isFinite(x[i])) v.push(x[i]);
+  const n = v.length;
+  const bad = {kappa: NaN, mu: NaN, sigma: NaN, sigmaEq: NaN, phi: NaN,
+               halfLife: NaN, nobs: n, dt: dt, meanReverting: false};
+  if (n < 20) return bad;
+  const T = n - 1;
+  const mLag = V._sum(i => v[i], T) / T;
+  const mY = V._sum(i => v[i + 1], T) / T;
+  const num = V._sum(i => (v[i] - mLag) * (v[i + 1] - mY), T);
+  const den = V._sum(i => (v[i] - mLag) * (v[i] - mLag), T);
+  if (!(den > 0)) return bad;
+  let phi = num / den;
+  const c = mY - phi * mLag;
+  if (T > 10 && phi > 0 && phi < 1) phi = Math.min(phi + (1 + 3 * phi) / T, 0.999999);
+  const phiC = phi;
+  const ss = V._sum(i => {
+    const r = v[i + 1] - (c + phiC * v[i]);
+    return r * r;
+  }, T);
+  const residVar = ss / Math.max(T - 2, 1);
+  if (phi <= 0 || phi >= 1){
+    const mu = Math.abs(1 - phi) > 1e-12 ? c / (1 - phi) : mLag;
+    return {kappa: phi >= 1 ? NaN : -Math.log(Math.max(phi, 1e-12)) / dt, mu: mu,
+            sigma: Math.sqrt(residVar / dt), sigmaEq: Infinity, phi: phi,
+            halfLife: Infinity, nobs: n, dt: dt, meanReverting: false};
+  }
+  const kappa = -Math.log(phi) / dt;
+  return {kappa: kappa, mu: c / (1 - phi),
+          sigma: Math.sqrt(residVar * 2 * kappa / (1 - phi * phi) / dt),
+          sigmaEq: Math.sqrt(residVar / (1 - phi * phi)), phi: phi,
+          halfLife: Math.log(2) / kappa, nobs: n, dt: dt, meanReverting: true};
+},
+
+/* 20-node Gauss-Legendre on subintervals of width <= 0.25. scipy.quad is
+   adaptive; this is not, so the panel width is chosen small enough that the
+   e^{u^2/2} growth cannot outrun a 20-node rule over the range the optimiser
+   ever asks for (|u| <= 4). Agreement with scipy is ~1e-12. */
+_GL_X: [-0.9931285991850949, -0.9639719272779138, -0.9122344282513259,
+        -0.8391169718222188, -0.7463319064601508, -0.6360536807265150,
+        -0.5108670019508271, -0.3737060887154195, -0.2277858511416451,
+        -0.0765265211334973, 0.0765265211334973, 0.2277858511416451,
+        0.3737060887154195, 0.5108670019508271, 0.6360536807265150,
+        0.7463319064601508, 0.8391169718222188, 0.9122344282513259,
+        0.9639719272779138, 0.9931285991850949],
+_GL_W: [0.0176140071391521, 0.0406014298003869, 0.0626720483341091,
+        0.0832767415767048, 0.1019301198172404, 0.1181945319615184,
+        0.1316886384491766, 0.1420961093183820, 0.1491729864726037,
+        0.1527533871307258, 0.1527533871307258, 0.1491729864726037,
+        0.1420961093183820, 0.1316886384491766, 0.1181945319615184,
+        0.1019301198172404, 0.0832767415767048, 0.0626720483341091,
+        0.0406014298003869, 0.0176140071391521],
+
+_quad: function(f, lo, hi){
+  if (hi === lo) return 0;
+  const panels = Math.max(1, Math.ceil(Math.abs(hi - lo) / 0.25));
+  const h = (hi - lo) / panels;
+  let total = 0;
+  for (let p = 0; p < panels; p++){
+    const a = lo + p * h, b = a + h;
+    const mid = 0.5 * (a + b), half = 0.5 * (b - a);
+    let s = 0;
+    for (let k = 0; k < 20; k++) s += V._GL_W[k] * f(mid + half * V._GL_X[k]);
+    total += s * half;
+  }
+  return total;
+},
+
+/* E[time to hit z_to from z_from], one barrier, OU with unit stationary sd. */
+expectedTimeToBarrier: function(zFrom, zTo, kappa){
+  if (!(kappa > 0) || !Number.isFinite(kappa)) return Infinity;
+  if (zTo === zFrom) return 0;
+  if (zTo < zFrom) return V.expectedTimeToBarrier(-zFrom, -zTo, kappa);
+  const I = V._quad(u => Math.exp(0.5 * u * u) * V.normCdf(u), zFrom, zTo);
+  return Math.sqrt(2 * Math.PI) * I / kappa;
+},
+
+/* E[time to leave the symmetric band]. Omitting this leg is why naive band
+   optimisations always want to trade at zero. */
+expectedTimeToEither: function(zFrom, zBarrier, kappa){
+  if (!(kappa > 0) || !Number.isFinite(kappa)) return Infinity;
+  const a = Math.abs(zBarrier);
+  if (Math.abs(zFrom) >= a) return 0;
+  const I = V._quad(u => Math.exp(0.5 * u * u) * (V.normCdf(u) - 0.5), zFrom, a);
+  return Math.sqrt(2 * Math.PI) * I / kappa;
+},
+
+costInSigma: function(roundTripBps, sigmaEq){
+  if (!(sigmaEq > 0) || !Number.isFinite(sigmaEq)) return Infinity;
+  return (roundTripBps / 1e4) / sigmaEq;
+},
+
+/* Port of src/models/ou.optimal_bands. */
+optimalBands: function(kappa, sigmaEq, costZ, exitZ, gridLo, gridHi, gridN,
+                       tradingDays, maxCycleDays){
+  tradingDays = tradingDays || 252;
+  maxCycleDays = maxCycleDays || 1260;
+  const n = Math.round(gridN);
+  const grid = new Array(n), value = new Array(n).fill(-Infinity);
+  const wait = new Array(n).fill(NaN), hold = new Array(n).fill(NaN);
+  for (let i = 0; i < n; i++) grid[i] = gridLo + (gridHi - gridLo) * i / (n - 1);
+  const ok = kappa > 0 && Number.isFinite(kappa) && sigmaEq > 0 && Number.isFinite(sigmaEq);
+  if (!ok) return {entryZ: NaN, exitZ: exitZ, feasible: false, grid: grid,
+                   value: value.map(() => NaN), wait: wait, hold: hold,
+                   costZ: costZ, cycleDays: NaN, tradesPerYear: NaN,
+                   profitPerTrade: NaN, retPerYear: NaN};
+  for (let i = 0; i < n; i++){
+    const a = grid[i];
+    if (a <= exitZ) continue;
+    const gross = (a - exitZ) - costZ;
+    wait[i] = V.expectedTimeToEither(exitZ, a, kappa);
+    hold[i] = V.expectedTimeToBarrier(a, exitZ, kappa);
+    if (gross <= 0){ value[i] = 0; continue; }
+    const cycle = wait[i] + hold[i];
+    if (!Number.isFinite(cycle) || cycle <= 0 || cycle > maxCycleDays) continue;
+    value[i] = gross * sigmaEq / cycle;
+  }
+  let best = -Infinity, k = -1;
+  for (let i = 0; i < n; i++) if (Number.isFinite(value[i]) && value[i] > best){ best = value[i]; k = i; }
+  if (k < 0 || best <= 0){
+    return {entryZ: NaN, exitZ: exitZ, feasible: false, grid: grid, value: value,
+            wait: wait, hold: hold, costZ: costZ, cycleDays: Infinity,
+            tradesPerYear: 0, profitPerTrade: 0, retPerYear: 0};
+  }
+  const a = grid[k], cycle = wait[k] + hold[k];
+  return {entryZ: a, exitZ: exitZ, feasible: true, grid: grid, value: value,
+          wait: wait, hold: hold, costZ: costZ, cycleDays: cycle,
+          tradesPerYear: tradingDays / cycle,
+          profitPerTrade: ((a - exitZ) - costZ) * sigmaEq,
+          retPerYear: best * tradingDays};
+},
+
+/* --- performance statistics --------------------------------------------- */
+maxDrawdown: function(r){
+  let wealth = 1, peak = 1, mdd = 0;
+  for (let i = 0; i < r.length; i++){
+    wealth *= 1 + r[i];
+    if (wealth > peak) peak = wealth;
+    const dd = wealth / peak - 1;
+    if (dd < mdd) mdd = dd;
+  }
+  return r.length ? mdd : 0;
+},
+
+perfStats: function(r, tradingDays){
+  tradingDays = tradingDays || 252;
+  const v = [];
+  for (let i = 0; i < r.length; i++) if (Number.isFinite(r[i])) v.push(r[i]);
+  const n = v.length;
+  if (!n) return {nDays: 0, years: 0, totalReturn: 0, cagr: 0, vol: 0, sharpe: 0,
+                  sharpeSe: 0, sortino: 0, maxDrawdown: 0, calmar: 0, hitRate: 0,
+                  skew: 0, kurtosis: 0, bestDay: 0, worstDay: 0};
+  const years = n / tradingDays;
+  let wealth = 1, mean = 0;
+  for (let i = 0; i < n; i++){ wealth *= 1 + v[i]; mean += v[i]; }
+  mean /= n;
+  let ss = 0, best = -Infinity, worst = Infinity, m3 = 0, m4 = 0, ssPop = 0;
+  for (let i = 0; i < n; i++){
+    const d = v[i] - mean;
+    ss += d * d; ssPop += d * d; m3 += d * d * d; m4 += d * d * d * d;
+    if (v[i] > best) best = v[i];
+    if (v[i] < worst) worst = v[i];
+  }
+  const sd = n > 1 ? Math.sqrt(ss / (n - 1)) : 0;
+  const sdPop = Math.sqrt(ssPop / n);
+  const sharpe = sd > 0 ? mean / sd * Math.sqrt(tradingDays) : 0;
+  let dss = 0, dn = 0;
+  for (let i = 0; i < n; i++) if (v[i] < 0){ dn++; }
+  if (dn > 1){
+    let dmean = 0;
+    for (let i = 0; i < n; i++) if (v[i] < 0) dmean += v[i];
+    dmean /= dn;
+    for (let i = 0; i < n; i++) if (v[i] < 0) dss += (v[i] - dmean) * (v[i] - dmean);
+  }
+  const dsd = dn > 1 ? Math.sqrt(dss / (dn - 1)) : 0;
+  const mdd = V.maxDrawdown(v);
+  const cagr = (years > 0 && wealth > 0) ? Math.pow(wealth, 1 / years) - 1 : -1;
+  let nz = 0, up = 0;
+  for (let i = 0; i < n; i++) if (v[i] !== 0){ nz++; if (v[i] > 0) up++; }
+  return {
+    nDays: n, years: years, totalReturn: wealth - 1, cagr: cagr,
+    vol: n > 1 ? sd * Math.sqrt(tradingDays) : 0,
+    sharpe: sharpe,
+    sharpeSe: years > 0 ? Math.sqrt((1 + 0.5 * sharpe * sharpe) / years) : 0,
+    sortino: dsd > 0 ? mean / dsd * Math.sqrt(tradingDays) : 0,
+    maxDrawdown: mdd, calmar: mdd < 0 ? cagr / Math.abs(mdd) : 0,
+    hitRate: nz ? up / nz : 0,
+    skew: sdPop > 0 ? (m3 / n) / Math.pow(sdPop, 3) : 0,
+    kurtosis: sdPop > 0 ? (m4 / n) / Math.pow(sdPop, 4) - 3 : 0,
+    bestDay: best, worstDay: worst};
+},
+
+/* Newey-West Sharpe standard error. A pairs strategy holds for weeks, so the
+   iid formula understates the error it should be quoted with. */
+neweyWestSharpeSe: function(r, tradingDays, lags){
+  tradingDays = tradingDays || 252;
+  const v = [];
+  for (let i = 0; i < r.length; i++) if (Number.isFinite(r[i])) v.push(r[i]);
+  const T = v.length;
+  if (T < 20) return NaN;
+  if (lags === undefined || lags === null)
+    lags = Math.floor(4 * Math.pow(T / 100, 2 / 9));
+  let mean = 0; for (let i = 0; i < T; i++) mean += v[i]; mean /= T;
+  let ss = 0; for (let i = 0; i < T; i++) ss += (v[i] - mean) * (v[i] - mean);
+  const sd = Math.sqrt(ss / (T - 1));
+  if (!(sd > 0)) return NaN;
+  const sr = mean / sd;
+  const g = new Array(T);
+  for (let i = 0; i < T; i++){
+    const z = (v[i] - mean) / sd;
+    g[i] = z - 0.5 * sr * (z * z - 1);
+  }
+  let lrv = 0;
+  for (let i = 0; i < T; i++) lrv += g[i] * g[i];
+  lrv /= T;
+  for (let k = 1; k <= lags; k++){
+    let cov = 0;
+    for (let i = k; i < T; i++) cov += g[i] * g[i - k];
+    cov /= (T - k);          // the autocovariance is a mean over T - k terms
+    lrv += 2 * (1 - k / (lags + 1)) * cov;
+  }
+  return Math.sqrt(Math.max(lrv, 1e-16) / T) * Math.sqrt(tradingDays);
+},
+
+/* Bailey-Lopez de Prado deflated Sharpe: the probability the observed Sharpe
+   survives the number of trials that produced it. */
+deflatedSharpe: function(sharpe, nTrials, years, skew, kurtosis){
+  if (nTrials < 1 || years <= 0) return NaN;
+  const gamma = 0.5772156649015329;
+  const n = nTrials;
+  let eMax = 0;
+  if (n > 1){
+    eMax = (1 - gamma) * V.normPpf(1 - 1 / n) + gamma * V.normPpf(1 - 1 / (n * Math.E));
+  }
+  const sr0 = eMax / Math.sqrt(years);
+  const denom = Math.sqrt(Math.max(1 - (skew || 0) * sharpe +
+                                   0.25 * (kurtosis || 0) * sharpe * sharpe, 1e-12));
+  return V.normCdf((sharpe - sr0) * Math.sqrt(years) / denom);
+},
+
+/* --- the backtest engine -------------------------------------------------
+   Port of src/backtest/pairs.backtest_pair. The three look-ahead defences are
+   all here: nothing before trainEnd is traded, the signal is read from
+   t - lag, and the hedge is fixed in shares at entry rather than re-marked to
+   a drifting beta (which would manufacture daily turnover nobody charges for).
+   o = {pa, pb, z, beta, tradeable, dayGap, entryZ, exitZ, stopZ, maxHold,
+        trainEnd, lag, oneWayBps, borrowBpsAnnual, leverage, useBreakdown} */
+backtestPair: function(o){
+  const pa = o.pa, pb = o.pb, z = o.z, beta = o.beta, gap = o.dayGap;
+  const n = pa.length;
+  const retG = new Float64Array(n), cost = new Float64Array(n);
+  const pos = new Int8Array(n);
+  const oneWay = o.oneWayBps / 1e4;
+  const borrowDaily = o.borrowBpsAnnual / 1e4 / 360;
+  const L = o.leverage, lag = Math.max(o.lag | 0, 0);
+  const trades = [];
+  let p = 0, nA = 0, nB = 0, entryI = 0, open = null;
+  const start = Math.max(o.trainEnd, lag + 1);
+  for (let t = start; t < n; t++){
+    if (p !== 0){
+      const pnl = nA * (pa[t] - pa[t - 1]) + nB * (pb[t] - pb[t - 1]);
+      retG[t] = pnl;
+      const shortNotional = nB < 0 ? Math.abs(nB) * pb[t - 1] : Math.abs(nA) * pa[t - 1];
+      const borrow = shortNotional * borrowDaily * gap[t];
+      cost[t] += borrow;
+      if (open){ open.pnl += pnl - borrow; open.cost += borrow; }
+    }
+    const zs = z[t - lag];
+    const ok = (o.useBreakdown ? o.tradeable[t - lag] === 1 : true) && Number.isFinite(zs);
+    pos[t] = p;
+
+    let exitNow = false, reason = '';
+    if (p !== 0){
+      const held = t - entryI;
+      if (!ok){ exitNow = true; reason = 'breakdown'; }
+      else if (Math.abs(zs) >= o.stopZ){ exitNow = true; reason = 'stop'; }
+      else if (held >= o.maxHold){ exitNow = true; reason = 'time'; }
+      else if ((p === 1 && zs >= -o.exitZ) || (p === -1 && zs <= o.exitZ)){
+        exitNow = true; reason = 'target';
+      }
+    }
+    if (exitNow){
+      const tc = (Math.abs(nA) * pa[t] + Math.abs(nB) * pb[t]) * oneWay;
+      cost[t] += tc;
+      if (open){
+        open.pnl -= tc; open.cost += tc;
+        open.exitI = t; open.exitZ = zs; open.reason = reason;
+        trades.push(open); open = null;
+      }
+      p = 0; nA = 0; nB = 0; pos[t] = 0;
+    }
+    if (p === 0 && ok && o.stopZ > Math.abs(zs) && Math.abs(zs) >= o.entryZ){
+      const side = zs > 0 ? -1 : 1;
+      const bt = beta[t - lag];
+      if (!Number.isFinite(bt) || Math.abs(bt) < 1e-6) continue;
+      const wa = L / (1 + Math.abs(bt));
+      const wb = -bt * wa;
+      nA = side * wa / pa[t];
+      nB = side * wb / pb[t];
+      const tc = (Math.abs(nA) * pa[t] + Math.abs(nB) * pb[t]) * oneWay;
+      cost[t] += tc;
+      p = side; entryI = t; pos[t] = side;
+      open = {entryI: t, exitI: null, side: side, entryZ: zs, exitZ: null,
+              beta: bt, pnl: -tc, cost: tc, reason: ''};
+    }
+  }
+  if (open){
+    open.exitI = n - 1; open.reason = 'eod'; open.exitZ = z[n - 1];
+    trades.push(open);
+  }
+  const retN = new Float64Array(n);
+  for (let i = 0; i < n; i++) retN[i] = retG[i] - cost[i];
+  return {retGross: retG, retNet: retN, cost: cost, position: pos, trades: trades};
+},
+
+/* Summary in the same shape and with the same field names as
+   PairBacktest.summary, so the parity check can compare dictionaries. */
+summarise: function(r, tradingDays, tradeableFlags){
+  const s = V.perfStats(r.retNet, tradingDays);
+  const g = V.perfStats(r.retGross, tradingDays);
+  const closed = r.trades.filter(t => t.exitI !== null);
+  const wins = closed.filter(t => t.pnl > 0).length;
+  const holds = closed.map(t => t.exitI - t.entryI).sort((a, b) => a - b);
+  const years = Math.max(r.retNet.length / tradingDays, 1e-9);
+  const reasons = {};
+  closed.forEach(t => { reasons[t.reason] = (reasons[t.reason] || 0) + 1; });
+  let totalCost = 0; for (let i = 0; i < r.cost.length; i++) totalCost += r.cost[i];
+  let inMkt = 0; for (let i = 0; i < r.position.length; i++) if (r.position[i] !== 0) inMkt++;
+  let halted = 0;
+  if (tradeableFlags) for (let i = 0; i < tradeableFlags.length; i++)
+    if (tradeableFlags[i] !== 1) halted++;
+  return {
+    sharpe_net: s.sharpe, sharpe_gross: g.sharpe, sharpe_se: s.sharpeSe,
+    cagr_net: s.cagr, cagr_gross: g.cagr, vol: s.vol, max_dd: s.maxDrawdown,
+    calmar: s.calmar, hit_rate_days: s.hitRate,
+    win_rate_trades: closed.length ? wins / closed.length : 0,
+    n_trades: closed.length, trades_per_year: closed.length / years,
+    avg_holding_days: holds.length ? holds.reduce((a, b) => a + b, 0) / holds.length : 0,
+    median_holding_days: holds.length
+      ? (holds.length % 2 ? holds[(holds.length - 1) / 2]
+         : 0.5 * (holds[holds.length / 2 - 1] + holds[holds.length / 2])) : 0,
+    cost_drag_annual: totalCost / years,
+    time_in_market: r.position.length ? inMkt / r.position.length : 0,
+    time_halted: tradeableFlags ? halted / tradeableFlags.length : 0,
+    exit_target: reasons.target || 0, exit_stop: reasons.stop || 0,
+    exit_time: reasons.time || 0, exit_breakdown: reasons.breakdown || 0,
+    years: years, skew: s.skew, kurtosis: s.kurtosis};
+},
+
+/* Half-life estimated on a trailing window, evaluated every `step` days. */
+rollingHalfLife: function(spread, window, step, dt){
+  const n = spread.length;
+  const idx = [], hl = [];
+  for (let t = window; t < n; t += step){
+    const seg = spread.slice(t - window, t);
+    const f = V.fitOU(seg, dt || 1);
+    idx.push(t);
+    hl.push(f.meanReverting && Number.isFinite(f.halfLife) ? f.halfLife : null);
+  }
+  return {index: idx, halfLife: hl};
+}
+
+};
+
+/* ==========================================================================
+   Application: wiring, charts, and nothing that computes a result.
+   ========================================================================== */
+(function(){
+const D = window.STATARB;
+const $ = id => document.getElementById(id);
+
+if (typeof Plotly === 'undefined' || !D){
+  document.body.innerHTML =
+    '<div style="padding:40px;font:15px/1.6 system-ui"><h2>This page could not load its assets.</h2>' +
+    '<p>It expects <code>docs/vendor/plotly-cartesian.min.js</code> and <code>docs/data.js</code> ' +
+    'next to this file. Re-clone the repository so both are present; no network connection is ' +
+    'needed otherwise.</p></div>';
+  return;
+}
+
+const D_DEF = D.defaults;
+const TD = D_DEF.tradingDays;
+const nDays = D.dates.length;
+const detailKeys = Object.keys(D.detail);
+
+/* Calendar-day gaps, for the borrow accrual: a position held over a Friday
+   pays three days of stock loan, not one. */
+const dayGap = (function(){
+  const g = new Float64Array(nDays); g[0] = 1;
+  for (let i = 1; i < nDays; i++){
+    const d0 = Date.parse(D.dates[i - 1] + 'T00:00:00Z');
+    const d1 = Date.parse(D.dates[i] + 'T00:00:00Z');
+    g[i] = Math.max(Math.round((d1 - d0) / 86400000), 0);
+  }
+  return g;
+})();
+
+const priceCache = {};
+function prices(ticker){
+  if (!priceCache[ticker]){
+    const lp = D.logPrices[ticker];
+    const out = new Float64Array(lp.length);
+    for (let i = 0; i < lp.length; i++) out[i] = Math.exp(lp[i]);
+    priceCache[ticker] = out;
+  }
+  return priceCache[ticker];
+}
+
+const flagCache = {};
+function flags(key){
+  if (!flagCache[key]){
+    const s = D.detail[key].paths.tradeable;
+    const a = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) === 49 ? 1 : 0;
+    flagCache[key] = a;
+  }
+  return flagCache[key];
+}
+
+function legs(key){ const p = key.split('/'); return {a: p[0], b: p[1]}; }
+
+/* One place that turns the controls into the engine's arguments. */
+function runPair(key, o){
+  const L = legs(key), paths = D.detail[key].paths;
+  return V.backtestPair({
+    pa: prices(L.a), pb: prices(L.b), z: paths.z, beta: paths.beta,
+    tradeable: flags(key), dayGap: dayGap,
+    entryZ: o.entryZ, exitZ: o.exitZ, stopZ: o.stopZ, maxHold: o.maxHold,
+    trainEnd: D_DEF.trainDays, lag: o.lag, oneWayBps: o.oneWayBps,
+    borrowBpsAnnual: o.borrowBps, leverage: D_DEF.grossLeverage,
+    useBreakdown: o.useBreakdown});
+}
+
+/* --- formatting ---------------------------------------------------------- */
+const f2 = v => (v === null || v === undefined || !Number.isFinite(v)) ? '–' : v.toFixed(2);
+const f1 = v => Number.isFinite(v) ? v.toFixed(1) : '–';
+const pct = (v, d) => Number.isFinite(v) ? (v * 100).toFixed(d === undefined ? 1 : d) + '%' : '–';
+const bp = v => Number.isFinite(v) ? (v * 1e4).toFixed(0) + ' bp' : '–';
+const sig = v => {
+  if (!Number.isFinite(v)) return '–';
+  if (v === 0) return '0';
+  if (v < 0.001) return v.toExponential(1);
+  return v.toFixed(v < 0.01 ? 4 : 3);
+};
+
+/* --- theme --------------------------------------------------------------- */
+function css(name){
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+function layout(extra){
+  const base = {
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+    font: {color: css('--ink'), size: 11.5,
+           family: 'ui-sans-serif,-apple-system,Segoe UI,Roboto,sans-serif'},
+    margin: {l: 52, r: 16, t: 24, b: 40},
+    xaxis: {gridcolor: css('--grid'), zerolinecolor: css('--line'),
+            linecolor: css('--line')},
+    yaxis: {gridcolor: css('--grid'), zerolinecolor: css('--line'),
+            linecolor: css('--line')},
+    legend: {orientation: 'h', y: 1.12, x: 0, font: {size: 11}},
+    hovermode: 'closest', showlegend: false
+  };
+  return Object.assign({}, base, extra || {});
+}
+const CFG = {displayModeBar: false, responsive: true};
+function draw(id, traces, lay){ Plotly.react($(id), traces, layout(lay), CFG); }
+
+/* Sequential ramp for the heatmaps, defined in both themes so nothing washes
+   out when the toggle flips. */
+function ramp(){
+  return document.documentElement.getAttribute('data-theme') === 'light'
+    ? [[0, '#f2f6fb'], [0.35, '#a9c9ea'], [0.7, '#3d7fc1'], [1, '#123c66']]
+    : [[0, '#141b26'], [0.35, '#1d4a75'], [0.7, '#3987e5'], [1, '#a3c9f5']];
+}
+function diverging(){
+  return document.documentElement.getAttribute('data-theme') === 'light'
+    ? [[0, '#c02f2b'], [0.5, '#eceff3'], [1, '#1a7f4b']]
+    : [[0, '#f2726f'], [0.5, '#1c2330'], [1, '#4cc38a']];
+}
+
+/* ==================== tab: the screen ==================== */
+const S = D.screen;
+const nPairs = S.a.length;
+const bits = s => { const a = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) === 49 ? 1 : 0; return a; };
+const SF = {};
+['joh_rejects95', 'same_group', 'tradeable', 'pass_significance', 'pass_half_life',
+ 'pass_beta', 'pass_crossings'].forEach(k => { SF[k] = bits(S[k]); });
+
+const tickers = D.meta.tickers;
+const tIndex = {}; tickers.forEach((t, i) => { tIndex[t] = i; });
+const pairIndex = {};
+for (let i = 0; i < nPairs; i++) pairIndex[S.a[i] + '/' + S.b[i]] = i;
+
+function screenState(){
+  const method = $('cMethod').value;
+  const alpha = +$('cAlpha').value;
+  const src = $('cPsrc').value;
+  const p = (src === 'opt' ? S.eg_pvalue_optimistic : S.eg_pvalue).slice();
+  const r = V.correct(p, method, alpha);
+  const sector = $('cSector').value;
+  const useJoh = $('cJoh').checked, useEcon = $('cEcon').checked;
+  const keep = new Uint8Array(nPairs);
+  for (let i = 0; i < nPairs; i++){
+    let k = r.reject[i];
+    if (k && useJoh) k = SF.joh_rejects95[i] === 1;
+    if (k && useEcon) k = SF.pass_half_life[i] === 1 && SF.pass_beta[i] === 1 &&
+                          SF.pass_crossings[i] === 1;
+    if (k && sector === 'same') k = SF.same_group[i] === 1;
+    if (k && sector === 'cross') k = SF.same_group[i] === 0;
+    keep[i] = k ? 1 : 0;
+  }
+  let n = 0; for (let i = 0; i < nPairs; i++) n += keep[i];
+  // Two different counts, and conflating them is the mistake the page is about:
+  // nRaw is what an uncorrected screen would report, nAfter is what survives
+  // the selected correction before the economic filters.
+  let nRaw = 0; for (let i = 0; i < nPairs; i++) if (p[i] < alpha) nRaw++;
+  return {method: method, alpha: alpha, p: p, adj: r.adjusted, reject: r.reject,
+          keep: keep, nKeep: n, nRaw: nRaw, nAfter: r.nReject, src: src};
+}
+
+function drawScreen(){
+  const st = screenState();
+  const nT = tickers.length;
+  const grid = [], text = [];
+  for (let i = 0; i < nT; i++){ grid.push(new Array(nT).fill(null));
+                                text.push(new Array(nT).fill('')); }
+  for (let k = 0; k < nPairs; k++){
+    const i = tIndex[S.a[k]], j = tIndex[S.b[k]];
+    const val = st.adj[k];
+    const shown = Math.min(1, Math.max(val, 1e-6));
+    const cell = -Math.log10(shown);
+    const label = S.a[k] + '/' + S.b[k] + '<br>adjusted p = ' + sig(val) +
+                  '<br>raw p = ' + sig(st.p[k]) +
+                  '<br>half-life ' + f1(S.half_life[k]) + 'd, β = ' + f2(S.beta_eg[k]) +
+                  (st.keep[k] ? '<br><b>survives every filter</b>' : '');
+    grid[i][j] = cell; grid[j][i] = cell;
+    text[i][j] = label; text[j][i] = label;
+  }
+  // The top of the scale follows the data: after a correction that rejects
+  // nothing, every adjusted p-value is close to 1 and a fixed 0-3 scale would
+  // render the whole matrix as one flat dark square.
+  let zTop = 0;
+  for (let i = 0; i < nT; i++) for (let j = 0; j < nT; j++)
+    if (grid[i][j] !== null && grid[i][j] > zTop) zTop = grid[i][j];
+  zTop = Math.max(0.5, Math.min(6, zTop));
+  const traces = [{
+    type: 'heatmap', z: grid, x: tickers, y: tickers, text: text,
+    hovertemplate: '%{text}<extra></extra>',
+    colorscale: ramp(), zmin: 0, zmax: zTop,
+    colorbar: {title: {text: '−log₁₀ p', side: 'right'},
+               thickness: 10, len: 0.7, outlinewidth: 0}
+  }];
+  // Outline the survivors so a screen with zero of them is visibly empty
+  // rather than merely dark.
+  const sx = [], sy = [];
+  for (let k = 0; k < nPairs; k++) if (st.keep[k]){
+    sx.push(S.b[k]); sy.push(S.a[k]);
+    sx.push(S.a[k]); sy.push(S.b[k]);
+  }
+  if (sx.length) traces.push({
+    type: 'scatter', mode: 'markers', x: sx, y: sy,
+    marker: {size: 9, symbol: 'square-open', color: css('--ink'), line: {width: 1.6}},
+    hoverinfo: 'skip'});
+  draw('pScreenHeat', traces, {
+    margin: {l: 58, r: 10, t: 10, b: 58},
+    xaxis: {tickfont: {size: 9}, gridcolor: 'rgba(0,0,0,0)', linecolor: css('--line')},
+    yaxis: {tickfont: {size: 9}, gridcolor: 'rgba(0,0,0,0)', linecolor: css('--line'),
+            autorange: 'reversed'}});
+
+  // histogram of raw p-values against the uniform null
+  const nb = 20, counts = new Array(nb).fill(0);
+  for (let k = 0; k < nPairs; k++){
+    let b = Math.floor(st.p[k] * nb); if (b >= nb) b = nb - 1; if (b < 0) b = 0;
+    counts[b]++;
+  }
+  const centres = counts.map((_, i) => (i + 0.5) / nb);
+  draw('pHist', [
+    {type: 'bar', x: centres, y: counts, marker: {color: css('--s1')},
+     hovertemplate: 'p in [%{x:.3f}]<br>%{y} pairs<extra></extra>', width: 1 / nb * 0.9},
+    {type: 'scatter', mode: 'lines', x: [0, 1], y: [nPairs / nb, nPairs / nb],
+     line: {color: css('--bad'), dash: 'dash', width: 1.5},
+     hovertemplate: 'uniform null: %{y:.1f}<extra></extra>'}
+  ], {margin: {l: 44, r: 10, t: 10, b: 36},
+      xaxis: {title: 'Engle–Granger p-value', range: [0, 1]},
+      yaxis: {title: 'pairs'}});
+
+  // the null experiment
+  const nul = D['null'];
+  const hist = {};
+  nul.counts.forEach(c => { hist[c] = (hist[c] || 0) + 1; });
+  const xs = Object.keys(hist).map(Number).sort((a, b) => a - b);
+  draw('pNull', [
+    {type: 'bar', x: xs, y: xs.map(x => hist[x]), marker: {color: css('--neutral')},
+     name: 'random-walk trials',
+     hovertemplate: '%{x} discoveries in %{y} of ' + nul.n_trials + ' trials<extra></extra>'},
+    {type: 'scatter', mode: 'markers', x: [st.nRaw], y: [0.5],
+     marker: {color: css('--s2'), size: 13, symbol: 'diamond'},
+     name: 'real data', hovertemplate: 'real data: %{x} discoveries<extra></extra>'}
+  ], {margin: {l: 44, r: 10, t: 10, b: 36}, showlegend: true,
+      xaxis: {title: 'discoveries at the raw threshold'},
+      yaxis: {title: 'trials'}});
+
+  // tiles and status
+  $('kTests').textContent = nPairs;
+  $('kExp').textContent = (nPairs * st.alpha).toFixed(1);
+  $('kRaw').innerHTML = st.nRaw + ' <span class="note">(' + st.nAfter +
+    ' after correction)</span>';
+  $('kNull').innerHTML = f1(nul.mean) + ' <span class="note">(BH: ' + f1(nul.mean_bh) + ')</span>';
+  $('kPi0').textContent = f2(V.storeyPi0(st.p));
+  $('vAlpha').textContent = st.alpha.toFixed(3);
+
+  const expected = nPairs * st.alpha;
+  const bn = $('bnScreen');
+  bn.className = 'banner on ' + (st.nKeep === 0 ? 'warn' : 'info');
+  if (st.method === 'none' && st.nRaw <= expected * 1.25){
+    bn.className = 'banner on bad';
+    bn.innerHTML = '<b>' + st.nRaw + ' significant pairs, and ' + expected.toFixed(1) +
+      ' expected if nothing in this universe is cointegrated at all.</b> ' +
+      'This is the number that ends most pairs-trading arguments before they start. ' +
+      'Switch on a correction.';
+  } else if (st.nKeep === 0){
+    bn.innerHTML = '<b>Nothing survives.</b> ' + st.nRaw + ' pairs clear the uncorrected ' +
+      'α = ' + st.alpha.toFixed(3) + ' threshold — against ' +
+      (nPairs * st.alpha).toFixed(1) + ' expected if nothing here were cointegrated at all ' +
+      '— and after ' + st.method.replace(/_/g, '–') +
+      ' plus the filters you have switched on, none do. That is the honest result for this ' +
+      'universe, and the Pair lab tab trades the near-misses anyway so you can see what they pay.';
+  } else if (st.method === 'none'){
+    bn.className = 'banner on warn';
+    bn.innerHTML = '<b>' + st.nKeep + ' pairs, uncorrected.</b> The global null predicts ' +
+      (nPairs * st.alpha).toFixed(1) + ', and the random-walk control delivered ' +
+      f1(nul.mean) + '. Nothing here is a discovery until a correction is applied.';
+  } else {
+    bn.innerHTML = '<b>' + st.nKeep + ' pair' + (st.nKeep === 1 ? '' : 's') + ' survive' +
+      (st.nKeep === 1 ? 's' : '') + '.</b> Expected under the global null at this α: ' +
+      expected.toFixed(1) + ' before correction. The random-walk control found ' +
+      f1(nul.mean) + ' raw and ' + f1(nul.mean_bh) + ' after Benjamini–Hochberg.';
+  }
+  $('sScreen').textContent = st.nKeep + ' of ' + nPairs + ' pairs shown below.';
+
+  // the table: survivors first, then the closest misses so the panel is never empty
+  const order = [];
+  for (let i = 0; i < nPairs; i++) order.push(i);
+  order.sort((i, j) => (st.keep[j] - st.keep[i]) || (st.adj[i] - st.adj[j]));
+  const rows = order.slice(0, 40);
+  let html = '<thead><tr><th>Pair</th><th>Sector</th><th>raw p</th><th>adj p</th>' +
+             '<th>β</th><th>Half-life</th><th>Hurst</th><th>Cross/yr</th>' +
+             '<th>Johansen</th><th>Verdict</th></tr></thead><tbody>';
+  rows.forEach(i => {
+    const surv = st.keep[i] === 1;
+    html += '<tr><td>' + S.a[i] + '/' + S.b[i] + '</td>' +
+      '<td>' + (SF.same_group[i] ? 'same' : 'cross') + '</td>' +
+      '<td>' + sig(st.p[i]) + '</td>' +
+      '<td>' + sig(st.adj[i]) + '</td>' +
+      '<td>' + f2(S.beta_eg[i]) + '</td>' +
+      '<td>' + f1(S.half_life[i]) + '</td>' +
+      '<td>' + f2(S.hurst[i]) + '</td>' +
+      '<td>' + S.crossings_per_year[i] + '</td>' +
+      '<td>' + (SF.joh_rejects95[i] ? 'rejects' : '–') + '</td>' +
+      '<td class="' + (surv ? 'good' : 'dim') + '">' + (surv ? 'survives' : 'no') + '</td></tr>';
+  });
+  $('tScreen').innerHTML = html + '</tbody>';
+}
+
+['cMethod', 'cAlpha', 'cPsrc', 'cSector', 'cJoh', 'cEcon'].forEach(id => {
+  $(id).addEventListener('input', drawScreen);
+  $(id).addEventListener('change', drawScreen);
+});
+$('bScreenReset').addEventListener('click', () => {
+  $('cMethod').value = D_DEF.primary; $('cAlpha').value = D_DEF.alpha;
+  $('cPsrc').value = 'cons'; $('cSector').value = 'all';
+  $('cJoh').checked = false; $('cEcon').checked = false;
+  drawScreen();
+});
+$('bNaive').addEventListener('click', () => {
+  $('cMethod').value = 'none'; $('cAlpha').value = 0.05; $('cPsrc').value = 'opt';
+  $('cJoh').checked = false; $('cEcon').checked = false;
+  drawScreen();
+});
+
+/* ==================== tab: pair lab ==================== */
+['cPair', 'cPair2', 'cPair3', 'cPair4'].forEach(id => {
+  const sel = $(id);
+  detailKeys.forEach(k => {
+    const o = document.createElement('option');
+    const row = pairIndex[k] !== undefined ? pairIndex[k] : null;
+    o.value = k;
+    o.textContent = k + (row !== null ? '  (p = ' + sig(S.eg_pvalue[row]) + ')' : '');
+    sel.appendChild(o);
+  });
+  sel.value = D_DEF.pair;
+});
+
+function pairOpts(){
+  return {
+    entryZ: +$('cEntry').value, exitZ: +$('cExit').value, stopZ: +$('cStop').value,
+    maxHold: +$('cHold').value, lag: +$('cLag').value,
+    oneWayBps: +$('cCost').value, borrowBps: +$('cBorrow').value,
+    useBreakdown: $('cBreak').checked};
+}
+
+function tile(k, v, n){
+  return '<div class="tile"><div class="k">' + k + '</div><div class="v">' + v +
+         '</div><div class="n">' + (n || '') + '</div></div>';
+}
+
+function drawPair(){
+  const key = $('cPair').value, o = pairOpts();
+  const det = D.detail[key], L = legs(key), paths = det.paths;
+  $('vEntry').textContent = o.entryZ.toFixed(2);
+  $('vExit').textContent = o.exitZ.toFixed(2);
+  $('vStop').textContent = o.stopZ.toFixed(1);
+  $('vHold').textContent = o.maxHold;
+  $('vCost').textContent = o.oneWayBps.toFixed(1) + ' bp';
+  $('vBorrow').textContent = o.borrowBps.toFixed(0) + ' bp';
+
+  const bn = $('bnPair');
+  bn.className = 'banner';
+  if (o.exitZ >= o.entryZ){
+    bn.className = 'banner on bad';
+    bn.innerHTML = '<b>Exit is outside entry.</b> The position would close the instant it ' +
+      'opened, so there is no strategy to test. Move the exit below ' + o.entryZ.toFixed(2) + '.';
+    ['pSpread', 'pEquity', 'pPrices', 'pHalfLife'].forEach(p => Plotly.purge($(p)));
+    $('pairTiles').innerHTML = '';
+    $('tTrades').innerHTML = '';
+    $('pairNote').textContent = '';
+    return;
+  }
+  if (o.stopZ <= o.entryZ){
+    bn.className = 'banner on warn';
+    bn.innerHTML = '<b>The stop is inside the entry band.</b> Every signal is immediately a ' +
+      'stop-out, so the engine will never hold a position. That is a real configuration and ' +
+      'a useless one — the tiles below show it costing nothing and earning nothing.';
+  }
+
+  const r = runPair(key, o);
+  const fl = flags(key);
+  // With the breakdown stop switched off the engine never halts, so the halted
+  // fraction is zero rather than "what the monitor would have said".
+  const s = V.summarise(r, TD, o.useBreakdown ? fl : null);
+  const nwSe = V.neweyWestSharpeSe(r.retNet, TD);
+  const dsr = V.deflatedSharpe(s.sharpe_net, nPairs, s.years, s.skew, s.kurtosis);
+
+  $('pairTiles').innerHTML =
+    tile('Net Sharpe', f2(s.sharpe_net), '± ' + f2(nwSe) + ' (Newey–West)') +
+    tile('Gross Sharpe', f2(s.sharpe_gross), 'before costs') +
+    tile('Net CAGR', pct(s.cagr_net, 2), 'vol ' + pct(s.vol, 1)) +
+    tile('Max drawdown', pct(s.max_dd, 1), 'calmar ' + f2(s.calmar)) +
+    tile('Trades', s.n_trades, f1(s.trades_per_year) + '/yr, ' +
+         f1(s.avg_holding_days) + 'd avg') +
+    tile('Win rate', pct(s.win_rate_trades, 0), 'per trade') +
+    tile('Cost drag', bp(s.cost_drag_annual), 'per year') +
+    tile('Time in market', pct(s.time_in_market, 0),
+         pct(s.time_halted, 0) + ' halted by the stop') +
+    tile('Deflated Sharpe', Number.isFinite(dsr) ? dsr.toFixed(3) : '–',
+         'P(edge > 0) after ' + nPairs + ' trials');
+
+  if (!r.trades.length && o.exitZ < o.entryZ && o.stopZ > o.entryZ){
+    // Not a bug and worth saying so: the z-score is scaled by the variance the
+    // filter expected from the training window, so a pair whose innovations
+    // shrank afterwards simply never reaches the band.
+    let sd = 0, m = 0, cnt = 0;
+    for (let i = D_DEF.trainDays; i < nDays; i++)
+      if (Number.isFinite(paths.z[i])){ m += paths.z[i]; cnt++; }
+    m = cnt ? m / cnt : 0;
+    for (let i = D_DEF.trainDays; i < nDays; i++)
+      if (Number.isFinite(paths.z[i])) sd += Math.pow(paths.z[i] - m, 2);
+    sd = cnt > 1 ? Math.sqrt(sd / (cnt - 1)) : 0;
+    bn.className = 'banner on warn';
+    bn.innerHTML = '<b>No trades at these thresholds.</b> This pair’s causal z-score has ' +
+      'a standard deviation of ' + f2(sd) + ' after the training window, so an entry band at ' +
+      o.entryZ.toFixed(2) + ' is never reached — the filter’s variance was estimated ' +
+      'on a noisier period. Pull the entry band down, or press <em>Use OU-optimal bands</em>.';
+  }
+
+  const se = s.sharpe_se;
+  $('pairNote').innerHTML = 'Exits: ' + s.exit_target + ' at target, ' + s.exit_stop +
+    ' stopped out, ' + s.exit_time + ' timed out, ' + s.exit_breakdown +
+    ' closed by the cointegration-breakdown monitor. A Sharpe of ' + f2(s.sharpe_net) +
+    ' over ' + f1(s.years) + ' years carries a standard error of ' + f2(nwSe) +
+    ', so anything inside ±' + f2(2 * nwSe) + ' of zero is not distinguishable from zero.';
+
+  // ---- spread panel
+  const dates = D.dates;
+  const zt = paths.z;
+  const shapes = [{type: 'line', x0: dates[D_DEF.trainDays], x1: dates[D_DEF.trainDays],
+                   y0: 0, y1: 1, yref: 'paper',
+                   line: {color: css('--dim'), width: 1, dash: 'dot'}}];
+  // grey bands where the breakdown monitor has halted trading
+  let runStart = -1;
+  for (let i = 0; i <= nDays; i++){
+    const halted = i < nDays && fl[i] === 0;
+    if (halted && runStart < 0) runStart = i;
+    if (!halted && runStart >= 0){
+      shapes.push({type: 'rect', x0: dates[runStart], x1: dates[i - 1], y0: 0, y1: 1,
+                   yref: 'paper', fillcolor: css('--neutral'), opacity: 0.13,
+                   line: {width: 0}, layer: 'below'});
+      runStart = -1;
+    }
+  }
+  const bandTraces = [];
+  [[o.entryZ, css('--s2'), 'entry band'], [-o.entryZ, css('--s2'), ''],
+   [o.exitZ, css('--s3'), 'exit band'], [-o.exitZ, css('--s3'), ''],
+   [o.stopZ, css('--bad'), 'stop level'], [-o.stopZ, css('--bad'), '']].forEach(b => {
+    bandTraces.push({type: 'scatter', mode: 'lines', x: [dates[0], dates[nDays - 1]],
+                     y: [b[0], b[0]], line: {color: b[1], width: 1, dash: 'dash'},
+                     name: b[2], showlegend: !!b[2], hoverinfo: 'skip'});
+  });
+  const entries = r.trades.map(t => t.entryI), exits = r.trades.map(t => t.exitI);
+  draw('pSpread', [
+    {type: 'scatter', mode: 'lines', x: dates, y: zt, name: 'z-score',
+     line: {color: css('--s1'), width: 1},
+     hovertemplate: '%{x}<br>z = %{y:.2f}<extra></extra>'}
+  ].concat(bandTraces, [
+    {type: 'scatter', mode: 'markers', x: entries.map(i => dates[i]),
+     y: entries.map(i => zt[i]), name: 'entry',
+     marker: {color: css('--s4'), size: 8, symbol: 'triangle-down'},
+     hovertemplate: 'entry %{x}<br>z = %{y:.2f}<extra></extra>'},
+    {type: 'scatter', mode: 'markers', x: exits.map(i => dates[i]),
+     y: exits.map(i => zt[i]), name: 'exit',
+     marker: {color: css('--s3'), size: 7, symbol: 'circle'},
+     hovertemplate: 'exit %{x}<br>z = %{y:.2f}<extra></extra>'}
+  ]), {shapes: shapes, showlegend: true,
+       yaxis: {title: 'z (Kalman standardised innovation)',
+               range: [-Math.max(o.stopZ + 0.5, 4), Math.max(o.stopZ + 0.5, 4)],
+               gridcolor: css('--grid'), zerolinecolor: css('--line')}});
+
+  // ---- equity
+  const eqN = new Array(nDays), eqG = new Array(nDays);
+  let wn = 1, wg = 1;
+  for (let i = 0; i < nDays; i++){
+    wn *= 1 + r.retNet[i]; wg *= 1 + r.retGross[i];
+    eqN[i] = wn; eqG[i] = wg;
+  }
+  draw('pEquity', [
+    {type: 'scatter', mode: 'lines', x: dates, y: eqG, name: 'gross',
+     line: {color: css('--neutral'), width: 1.2, dash: 'dot'},
+     hovertemplate: '%{x}<br>gross %{y:.4f}<extra></extra>'},
+    {type: 'scatter', mode: 'lines', x: dates, y: eqN, name: 'net of costs',
+     line: {color: css('--s1'), width: 1.8},
+     hovertemplate: '%{x}<br>net %{y:.4f}<extra></extra>'},
+    {type: 'scatter', mode: 'lines', x: [dates[0], dates[nDays - 1]], y: [1, 1],
+     line: {color: css('--line'), width: 1}, hoverinfo: 'skip', showlegend: false}
+  ], {showlegend: true, yaxis: {title: 'wealth per $1 gross'}});
+
+  // ---- prices and beta
+  const pa = prices(L.a), pb = prices(L.b);
+  const na = pa[0], nbz = pb[0];
+  draw('pPrices', [
+    {type: 'scatter', mode: 'lines', x: dates, y: Array.from(pa, v => v / na),
+     name: L.a, line: {color: css('--s1'), width: 1.2}},
+    {type: 'scatter', mode: 'lines', x: dates, y: Array.from(pb, v => v / nbz),
+     name: L.b, line: {color: css('--s2'), width: 1.2}},
+    {type: 'scatter', mode: 'lines', x: dates, y: paths.beta, name: 'β (Kalman)',
+     yaxis: 'y2', line: {color: css('--s4'), width: 1.4},
+     hovertemplate: '%{x}<br>β = %{y:.3f}<extra></extra>'}
+  ], {showlegend: true, margin: {l: 46, r: 46, t: 24, b: 40},
+      yaxis: {title: 'price, rebased'},
+      yaxis2: {title: 'β', overlaying: 'y', side: 'right',
+               gridcolor: 'rgba(0,0,0,0)', linecolor: css('--line')}});
+
+  // ---- rolling half-life
+  const roll = V.rollingHalfLife(paths.spread, D_DEF.rollWindow, 10, D_DEF.dtDays);
+  draw('pHalfLife', [
+    {type: 'scatter', mode: 'lines', x: roll.index.map(i => dates[i]), y: roll.halfLife,
+     line: {color: css('--s7'), width: 1.4}, name: 'half-life',
+     hovertemplate: '%{x}<br>%{y:.0f} days<extra></extra>'},
+    {type: 'scatter', mode: 'lines', x: [dates[0], dates[nDays - 1]],
+     y: [D_DEF.halfLifeBounds[1], D_DEF.halfLifeBounds[1]],
+     line: {color: css('--bad'), width: 1, dash: 'dash'},
+     name: 'tradeable ceiling', hoverinfo: 'skip'}
+  ], {showlegend: true, yaxis: {title: 'days', type: 'log'}});
+
+  // ---- trades table
+  let th = '<thead><tr><th>#</th><th>Side</th><th>Entry</th><th>Exit</th><th>Days</th>' +
+           '<th>z in</th><th>z out</th><th>β</th><th>P&amp;L</th><th>Cost</th>' +
+           '<th>Reason</th></tr></thead><tbody>';
+  r.trades.slice().reverse().forEach((t, k) => {
+    th += '<tr><td>' + (r.trades.length - k) + '</td>' +
+      '<td>' + (t.side > 0 ? 'long spread' : 'short spread') + '</td>' +
+      '<td>' + dates[t.entryI] + '</td><td>' + dates[t.exitI] + '</td>' +
+      '<td>' + (t.exitI - t.entryI) + '</td>' +
+      '<td>' + f2(t.entryZ) + '</td><td>' + f2(t.exitZ) + '</td>' +
+      '<td>' + f2(t.beta) + '</td>' +
+      '<td class="' + (t.pnl >= 0 ? 'good' : 'bad') + '">' + bp(t.pnl) + '</td>' +
+      '<td>' + bp(t.cost) + '</td><td>' + t.reason + '</td></tr>';
+  });
+  $('tTrades').innerHTML = th + (r.trades.length ? '' :
+    '<tr><td colspan="11">No trades at these thresholds.</td></tr>') + '</tbody>';
+
+  // ---- fitted panel
+  const row = pairIndex[key];
+  $('kHL').textContent = f1(det.ou.half_life) + ' days';
+  $('kSeq').textContent = pct(det.ou.sigma_eq, 2);
+  $('kDelta').textContent = det.kalman.delta;
+  $('kVe').textContent = det.kalman.obs_var.toExponential(2);
+  $('kEG').textContent = sig(S.eg_pvalue[row]);
+  $('kTrad').innerHTML = SF.tradeable[row]
+    ? '<span class="good">yes</span>'
+    : '<span class="warnc">no — traded here anyway</span>';
+  $('sPair').textContent = r.trades.length + ' trades, ' +
+    (100 * s.time_in_market).toFixed(0) + '% of days in the market.';
+}
+
+['cPair', 'cEntry', 'cExit', 'cStop', 'cHold', 'cCost', 'cBorrow', 'cLag', 'cBreak']
+  .forEach(id => {
+    $(id).addEventListener('input', drawPair);
+    $(id).addEventListener('change', drawPair);
+  });
+$('bPairReset').addEventListener('click', () => {
+  $('cEntry').value = D_DEF.entryZ; $('cExit').value = D_DEF.exitZ;
+  $('cStop').value = D_DEF.stopZ; $('cHold').value = D_DEF.maxHoldingDays;
+  $('cCost').value = D_DEF.commissionBps + D_DEF.slippageBps;
+  $('cBorrow').value = D_DEF.borrowBps; $('cLag').value = D_DEF.executionLag;
+  $('cBreak').checked = D_DEF.breakdownTest;
+  drawPair();
+});
+$('bUseOU').addEventListener('click', () => {
+  const b = D.detail[$('cPair').value].bands;
+  if (b && b.feasible && Number.isFinite(b.entry_z)){
+    $('cEntry').value = b.entry_z; $('cExit').value = b.exit_z;
+  }
+  drawPair();
+});
+
+/* ==================== tab: threshold surface ==================== */
+function drawSurf(){
+  const key = $('cPair2').value;
+  const cost = +$('cCost2').value, stop = +$('cStop2').value;
+  $('vCost2').textContent = cost.toFixed(1) + ' bp';
+  $('vStop2').textContent = stop.toFixed(1);
+  const entries = D_DEF.gridEntry, exits = D_DEF.gridExit;
+  const fl = flags(key);
+  const metric = $('cMetric').value;
+  const z = [], txt = [];
+  const all = [];
+  let best = null;
+  const t0 = performance.now();
+  for (let j = 0; j < exits.length; j++){
+    z.push(new Array(entries.length).fill(null));
+    txt.push(new Array(entries.length).fill(''));
+    for (let i = 0; i < entries.length; i++){
+      if (exits[j] >= entries[i]) continue;
+      const r = runPair(key, {entryZ: entries[i], exitZ: exits[j], stopZ: stop,
+                              maxHold: D_DEF.maxHoldingDays, lag: D_DEF.executionLag,
+                              oneWayBps: cost, borrowBps: D_DEF.borrowBps,
+                              useBreakdown: true});
+      const s = V.summarise(r, TD, fl);
+      z[j][i] = s[metric];
+      all.push(s.sharpe_net);
+      if (!best || s.sharpe_net > best.sharpe) best = {sharpe: s.sharpe_net,
+                                                       e: entries[i], x: exits[j], s: s};
+      txt[j][i] = 'entry ' + entries[i] + ', exit ' + exits[j] +
+        '<br>net Sharpe ' + f2(s.sharpe_net) + '<br>' + s.n_trades + ' trades (' +
+        f1(s.trades_per_year) + '/yr)<br>cost drag ' + bp(s.cost_drag_annual) +
+        '<br>time in market ' + pct(s.time_in_market, 0);
+    }
+  }
+  const ms = performance.now() - t0;
+  const diverge = (metric === 'sharpe_net' || metric === 'sharpe_gross' || metric === 'max_dd');
+  let zmin = Infinity, zmax = -Infinity;
+  z.forEach(rw => rw.forEach(v => { if (Number.isFinite(v)){
+    if (v < zmin) zmin = v; if (v > zmax) zmax = v; } }));
+  const lim = Math.max(Math.abs(zmin), Math.abs(zmax));
+  draw('pSurf', [{
+    type: 'heatmap', z: z, x: entries, y: exits, text: txt,
+    hovertemplate: '%{text}<extra></extra>',
+    colorscale: diverge ? diverging() : ramp(),
+    zmin: diverge ? -lim : zmin, zmax: diverge ? lim : zmax,
+    colorbar: {thickness: 10, len: 0.75, outlinewidth: 0}
+  }], {margin: {l: 52, r: 10, t: 10, b: 46},
+       xaxis: {title: 'entry |z|', dtick: 0.25, gridcolor: 'rgba(0,0,0,0)'},
+       yaxis: {title: 'exit |z|', dtick: 0.25, gridcolor: 'rgba(0,0,0,0)'}});
+
+  const sorted = all.slice().sort((a, b) => a - b);
+  const med = sorted.length ? sorted[Math.floor(sorted.length / 2)] : NaN;
+  $('kCells').textContent = all.length;
+  $('kBest').textContent = best ? ('entry ' + best.e + ' / exit ' + best.x) : '–';
+  $('kBestS').textContent = best ? f2(best.sharpe) : '–';
+  $('kMedS').textContent = f2(med);
+  const se = best ? best.s.sharpe_se : NaN;
+  $('kSE2').textContent = f2(se);
+  $('sThresh').textContent = all.length + ' backtests in ' + ms.toFixed(0) + ' ms.';
+
+  const bn = $('bnThresh');
+  bn.className = 'banner on ' + ((best && best.sharpe - med < se) ? 'warn' : 'info');
+  if (best && best.sharpe - med < se){
+    bn.innerHTML = '<b>The peak is not a peak.</b> The best cell beats the median cell by ' +
+      f2(best.sharpe - med) + ' Sharpe, against a standard error of ' + f2(se) +
+      ' on any single one of them. Picking the maximum of ' + all.length +
+      ' correlated draws is how a backtest gets optimised into fiction.';
+  } else if (best){
+    bn.innerHTML = 'Best cell: entry ' + best.e + ', exit ' + best.x + ', net Sharpe ' +
+      f2(best.sharpe) + ' against a median of ' + f2(med) + ' and a standard error of ' +
+      f2(se) + '. Look for a plateau you could have picked in advance.';
+  }
+
+  // cross-section at the exit closest to the pair tab's setting
+  const xsel = +$('cExit').value;
+  let jBest = 0, dBest = Infinity;
+  exits.forEach((x, j) => { const d = Math.abs(x - xsel); if (d < dBest){ dBest = d; jBest = j; } });
+  draw('pSurfSlice', [{
+    type: 'scatter', mode: 'lines+markers', x: entries, y: z[jBest],
+    line: {color: css('--s1'), width: 2}, marker: {size: 6},
+    hovertemplate: 'entry %{x}<br>%{y:.3f}<extra></extra>'
+  }], {margin: {l: 50, r: 10, t: 10, b: 40},
+       xaxis: {title: 'entry |z| (at exit ' + exits[jBest] + ')'},
+       yaxis: {title: $('cMetric').selectedOptions[0].text}});
+}
+['cPair2', 'cMetric', 'cCost2', 'cStop2'].forEach(id => {
+  $(id).addEventListener('input', drawSurf);
+  $(id).addEventListener('change', drawSurf);
+});
+
+/* ==================== tab: OU bands ==================== */
+function drawOU(){
+  const hl = +$('cHLb').value, seqPct = +$('cSeq').value;
+  const rt = +$('cRT').value, exitZ = +$('cExitB').value;
+  $('vHLb').textContent = hl;
+  $('vSeq').textContent = seqPct.toFixed(1);
+  $('vRT').textContent = rt.toFixed(0) + ' bp';
+  $('vExitB').textContent = exitZ.toFixed(2);
+
+  const kappa = Math.log(2) / hl;
+  const sigmaEq = seqPct / 100;
+  const costZ = V.costInSigma(rt, sigmaEq);
+  const g = D_DEF.bandGrid;
+  const b = V.optimalBands(kappa, sigmaEq, costZ, exitZ, g[0], g[1], g[2], TD);
+
+  const bn = $('bnOU');
+  if (!b.feasible){
+    bn.className = 'banner on bad';
+    bn.innerHTML = '<b>No profitable threshold exists.</b> A round trip costs ' +
+      costZ.toFixed(2) + ' standard deviations of this spread, and no band inside the grid ' +
+      'is wide enough to clear that before the trade takes longer than five years to complete. ' +
+      'This is the model telling you not to trade, rather than printing a number anyway.';
+  } else {
+    bn.className = 'banner on info';
+    bn.innerHTML = 'Optimal entry <b>' + b.entryZ.toFixed(2) + ' σ</b> ' +
+      '(' + (b.entryZ * sigmaEq * 100).toFixed(2) + '% of gross), expected cycle ' +
+      b.cycleDays.toFixed(0) + ' days, ' + b.tradesPerYear.toFixed(1) + ' trades a year. ' +
+      'Cost eats ' + (100 * costZ / Math.max(b.entryZ - exitZ, 1e-9)).toFixed(0) +
+      '% of the band.';
+  }
+
+  $('kEntryOpt').textContent = b.feasible ? b.entryZ.toFixed(2) + ' σ' : 'none';
+  $('kCostZ').textContent = Number.isFinite(costZ) ? costZ.toFixed(3) + ' σ' : '–';
+  $('kCycle').textContent = b.feasible ? b.cycleDays.toFixed(0) + ' days' : '–';
+  $('kTPY').textContent = b.feasible ? b.tradesPerYear.toFixed(1) : '–';
+  $('kPPT').textContent = b.feasible ? pct(b.profitPerTrade, 2) : '–';
+  $('kRPY').textContent = b.feasible ? pct(b.retPerYear, 2) : '–';
+
+  const shapes = b.feasible ? [{type: 'line', x0: b.entryZ, x1: b.entryZ, y0: 0, y1: 1,
+    yref: 'paper', line: {color: css('--s2'), width: 1.5, dash: 'dash'}}] : [];
+  draw('pBand', [{
+    type: 'scatter', mode: 'lines', x: b.grid,
+    y: b.value.map(v => (Number.isFinite(v) && v > -1e30) ? v * TD : null),
+    line: {color: css('--s1'), width: 2}, fill: 'tozeroy',
+    fillcolor: 'rgba(57,135,229,0.12)',
+    hovertemplate: 'entry %{x:.2f}σ<br>expected %{y:.3%} per year<extra></extra>'
+  }], {shapes: shapes, margin: {l: 58, r: 14, t: 14, b: 44},
+       xaxis: {title: 'entry threshold, in stationary standard deviations'},
+       yaxis: {title: 'expected return per year, spread units', tickformat: '.1%'}});
+
+  draw('pCycle', [
+    {type: 'scatter', mode: 'lines', x: b.grid, y: b.wait, name: 'waiting flat',
+     line: {color: css('--s4'), width: 1.6}},
+    {type: 'scatter', mode: 'lines', x: b.grid, y: b.hold, name: 'holding',
+     line: {color: css('--s3'), width: 1.6}},
+    {type: 'scatter', mode: 'lines', x: b.grid,
+     y: b.grid.map((_, i) => b.wait[i] + b.hold[i]), name: 'full cycle',
+     line: {color: css('--ink'), width: 1.2, dash: 'dot'}}
+  ], {shapes: shapes, showlegend: true, margin: {l: 58, r: 14, t: 14, b: 40},
+      xaxis: {title: 'entry threshold, σ'},
+      yaxis: {title: 'expected days', type: 'log'}});
+
+  $('sOU').textContent = 'Half-life ' + hl + ' days implies κ = ' + kappa.toFixed(4) +
+    ' per day.';
+}
+['cHLb', 'cSeq', 'cRT', 'cExitB'].forEach(id => {
+  $(id).addEventListener('input', drawOU);
+});
+$('cPair3').addEventListener('change', () => {
+  const d = D.detail[$('cPair3').value];
+  if (d && d.ou && Number.isFinite(d.ou.half_life)){
+    $('cHLb').value = Math.min(400, Math.max(2, Math.round(d.ou.half_life)));
+    $('cSeq').value = Math.min(30, Math.max(0.2, +(d.ou.sigma_eq * 100).toFixed(1)));
+    $('cRT').value = 4 * (D_DEF.commissionBps + D_DEF.slippageBps);
+    $('cExitB').value = D_DEF.exitZ;
+  }
+  drawOU();
+});
+
+/* ==================== tab: decay ==================== */
+function drawDecay(){
+  const dc = D.decay;
+  const view = $('cDecayView').value;
+  const xs = view === 'p' ? dc.all_p_is : dc.hl_is;
+  const ys = view === 'p' ? dc.all_p_oos : dc.hl_oos;
+  const lab = view === 'p' ? 'Engle–Granger p-value' : 'half-life, days';
+  const pts = [];
+  for (let i = 0; i < xs.length; i++)
+    if (Number.isFinite(xs[i]) && Number.isFinite(ys[i])) pts.push([xs[i], ys[i]]);
+  const lo = view === 'p' ? 0 : 1;
+  const hi = view === 'p' ? 1 : 2000;
+  draw('pDecay', [
+    {type: 'scatter', mode: 'markers', x: pts.map(p => p[0]), y: pts.map(p => p[1]),
+     marker: {color: css('--s1'), size: 5, opacity: 0.55},
+     hovertemplate: 'first half %{x:.3f}<br>second half %{y:.3f}<extra></extra>'},
+    {type: 'scatter', mode: 'lines', x: [lo, hi], y: [lo, hi],
+     line: {color: css('--dim'), width: 1, dash: 'dash'}, hoverinfo: 'skip'},
+    {type: 'scatter', mode: 'lines', x: [0.05, 0.05], y: [lo, hi],
+     line: {color: css('--bad'), width: 1, dash: 'dot'},
+     visible: view === 'p', hoverinfo: 'skip'},
+    {type: 'scatter', mode: 'lines', x: [lo, hi], y: [0.05, 0.05],
+     line: {color: css('--bad'), width: 1, dash: 'dot'},
+     visible: view === 'p', hoverinfo: 'skip'}
+  ], {xaxis: {title: 'first half: ' + lab, type: view === 'p' ? 'linear' : 'log'},
+      yaxis: {title: 'second half: ' + lab, type: view === 'p' ? 'linear' : 'log'}});
+
+  draw('pDecayBars', [
+    {type: 'bar', x: dc.selected, y: dc.sharpe_is, name: 'in sample',
+     marker: {color: css('--s1')}},
+    {type: 'bar', x: dc.selected, y: dc.sharpe_oos, name: 'out of sample',
+     marker: {color: css('--s2')}}
+  ], {barmode: 'group', showlegend: true,
+      xaxis: {tickangle: -35}, yaxis: {title: 'net Sharpe'}});
+
+  $('kRank').textContent = f2(dc.rank_corr);
+  $('kTopN').textContent = dc.top_n;
+  $('kSurv').textContent = dc.n_survive;
+  $('kChance').textContent = f1(dc.n_expected_by_chance);
+  $('kIS').textContent = f2(dc.mean_is);
+  $('kOOS').textContent = f2(dc.mean_oos);
+  $('decayBlurb').innerHTML = 'Ranked on data up to <b>' + dc.split_date +
+    '</b>, then traded on everything after it. Nothing about the second half is used to ' +
+    'choose the pairs.';
+  $('sDecay').textContent = pts.length + ' pairs plotted.';
+}
+$('cDecayView').addEventListener('change', drawDecay);
+
+/* ==================== tab: break it ==================== */
+const STRESS = {lag: null, brk: null, cost: null};
+function stressOpts(over){
+  const o = {entryZ: +$('cEntryS').value, exitZ: D_DEF.exitZ, stopZ: D_DEF.stopZ,
+             maxHold: D_DEF.maxHoldingDays, lag: D_DEF.executionLag,
+             oneWayBps: D_DEF.commissionBps + D_DEF.slippageBps,
+             borrowBps: D_DEF.borrowBps, useBreakdown: true};
+  if (STRESS.lag !== null) o.lag = STRESS.lag;
+  if (STRESS.brk !== null) o.useBreakdown = STRESS.brk;
+  if (STRESS.cost !== null){ o.oneWayBps = STRESS.cost; o.borrowBps = 0; }
+  return Object.assign(o, over || {});
+}
+function sharpeOf(key, over){
+  const r = runPair(key, stressOpts(over));
+  return V.summarise(r, TD, flags(key)).sharpe_net;
+}
+function drawStress(){
+  const key = $('cPair4').value;
+  const entry = +$('cEntryS').value;
+  $('vEntryS').textContent = entry.toFixed(2);
+  const fl = flags(key);
+
+  const honest = sharpeOf(key, {lag: D_DEF.executionLag, useBreakdown: true,
+    oneWayBps: D_DEF.commissionBps + D_DEF.slippageBps, borrowBps: D_DEF.borrowBps});
+  const noLag = sharpeOf(key, {lag: 0, useBreakdown: true,
+    oneWayBps: D_DEF.commissionBps + D_DEF.slippageBps, borrowBps: D_DEF.borrowBps});
+  const noBrk = sharpeOf(key, {lag: D_DEF.executionLag, useBreakdown: false,
+    oneWayBps: D_DEF.commissionBps + D_DEF.slippageBps, borrowBps: D_DEF.borrowBps});
+  const noCost = sharpeOf(key, {lag: D_DEF.executionLag, useBreakdown: true,
+    oneWayBps: 0, borrowBps: 0});
+  const allOn = sharpeOf(key, {lag: 0, useBreakdown: false, oneWayBps: 0, borrowBps: 0});
+  const d = v => (v >= 0 ? '+' : '') + f2(v - honest);
+  $('kHonest').textContent = f2(honest);
+  $('kNoLag').innerHTML = f2(noLag) + ' <span class="note">(' + d(noLag) + ')</span>';
+  $('kNoBrk').innerHTML = f2(noBrk) + ' <span class="note">(' + d(noBrk) + ')</span>';
+  $('kNoCost').innerHTML = f2(noCost) + ' <span class="note">(' + d(noCost) + ')</span>';
+  $('kAll').innerHTML = f2(allOn) + ' <span class="note">(' + d(allOn) + ')</span>';
+
+  const bn = $('bnStress');
+  bn.className = 'banner on ' + (allOn - honest > 0.3 ? 'bad' : 'info');
+  bn.innerHTML = '<b>Three switches, ' + d(allOn) +
+    ' Sharpe.</b> None of them is a modelling choice; each is a way of using information the ' +
+    'strategy did not have or paying a price nobody charges. This is the gap between a ' +
+    'backtest you can publish and one you can trade.';
+
+  // Sharpe vs cost
+  const costs = [];
+  for (let c = 0; c <= 40; c += 2) costs.push(c);
+  const line = costs.map(c => sharpeOf(key, {oneWayBps: c}));
+  draw('pCostCurve', [
+    {type: 'scatter', mode: 'lines+markers', x: costs, y: line,
+     line: {color: css('--s1'), width: 2}, marker: {size: 5},
+     hovertemplate: '%{x} bp one way<br>net Sharpe %{y:.2f}<extra></extra>'},
+    {type: 'scatter', mode: 'lines', x: [0, 40], y: [0, 0],
+     line: {color: css('--line'), width: 1}, hoverinfo: 'skip'},
+    {type: 'scatter', mode: 'markers',
+     x: [D_DEF.commissionBps + D_DEF.slippageBps],
+     y: [sharpeOf(key, {oneWayBps: D_DEF.commissionBps + D_DEF.slippageBps})],
+     marker: {color: css('--s2'), size: 11, symbol: 'diamond'},
+     hovertemplate: 'the configured assumption<extra></extra>'}
+  ], {xaxis: {title: 'commission + slippage, bp one way'},
+      yaxis: {title: 'net Sharpe'}});
+
+  // best-of-N
+  const sharpes = detailKeys.map(k => ({k: k, s: sharpeOf(k)}));
+  sharpes.sort((a, b) => b.s - a.s);
+  const win = sharpes[0];
+  const rWin = runPair(win.k, stressOpts());
+  const sWin = V.summarise(rWin, TD, flags(win.k));
+  const dsr = V.deflatedSharpe(win.s, nPairs, sWin.years, sWin.skew, sWin.kurtosis);
+  draw('pBestOfN', [{
+    type: 'bar', x: sharpes.map(o => o.k), y: sharpes.map(o => o.s),
+    marker: {color: sharpes.map(o => o.s >= 0 ? css('--s1') : css('--bad'))},
+    hovertemplate: '%{x}<br>net Sharpe %{y:.2f}<extra></extra>'
+  }], {xaxis: {tickangle: -40, tickfont: {size: 9}}, yaxis: {title: 'net Sharpe'},
+       margin: {l: 50, r: 10, t: 10, b: 86}});
+  const mean = sharpes.reduce((a, o) => a + o.s, 0) / sharpes.length;
+  $('bestOfNNote').innerHTML = 'Winner: <b>' + win.k + '</b> at ' + f2(win.s) +
+    ', against a mean of ' + f2(mean) + ' across the ' + sharpes.length +
+    ' pairs shipped here. Deflated for the ' + nPairs + ' pairs the screen actually tested, ' +
+    'the probability that its true edge is above zero is <b>' +
+    (Number.isFinite(dsr) ? (100 * dsr).toFixed(1) + '%' : 'undefined') + '</b>.';
+
+  // equity curves for every pair at these settings
+  const traces = detailKeys.map((k, i) => {
+    const r = runPair(k, stressOpts());
+    const eq = new Array(nDays); let w = 1;
+    for (let t = 0; t < nDays; t++){ w *= 1 + r.retNet[t]; eq[t] = w; }
+    return {type: 'scatter', mode: 'lines', x: D.dates, y: eq, name: k,
+            line: {width: k === key ? 2.2 : 0.9,
+                   color: k === key ? css('--s2') : css('--neutral')},
+            opacity: k === key ? 1 : 0.45,
+            hovertemplate: k + ' %{x}<br>%{y:.4f}<extra></extra>'};
+  });
+  draw('pAllEquity', traces, {yaxis: {title: 'wealth per $1 gross'}});
+
+  $('sStress').textContent = (detailKeys.length + costs.length + 5) +
+    ' backtests behind this tab, all run just now.';
+}
+['cPair4', 'cEntryS'].forEach(id => {
+  $(id).addEventListener('input', drawStress);
+  $(id).addEventListener('change', drawStress);
+});
+$('bLookahead').addEventListener('click', () => { STRESS.lag = 0; drawStress(); });
+$('bNoStop').addEventListener('click', () => { STRESS.brk = false; drawStress(); });
+$('bFree').addEventListener('click', () => { STRESS.cost = 0; drawStress(); });
+$('bStressReset').addEventListener('click', () => {
+  STRESS.lag = null; STRESS.brk = null; STRESS.cost = null; drawStress();
+});
+
+/* ==================== chrome ==================== */
+const drawers = {screen: drawScreen, pair: drawPair, thresh: drawSurf,
+                 ou: drawOU, decay: drawDecay, stress: drawStress};
+const drawn = {};
+function show(name){
+  document.querySelectorAll('nav button').forEach(b =>
+    b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('.tab').forEach(s =>
+    s.classList.toggle('on', s.id === 'tab-' + name));
+  if (!drawn[name]){ drawers[name](); drawn[name] = true; }
+  else Plotly.Plots.resize;
+}
+document.querySelectorAll('nav button').forEach(b =>
+  b.addEventListener('click', () => show(b.dataset.tab)));
+
+$('themeBtn').addEventListener('click', () => {
+  const root = document.documentElement;
+  const now = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  root.setAttribute('data-theme', now);
+  $('themeBtn').textContent = now === 'light' ? 'Dark' : 'Light';
+  Object.keys(drawn).forEach(k => { if (drawn[k]) drawers[k](); });
+});
+
+$('footMeta').innerHTML = 'Price data as of <b>' + D.meta.as_of + '</b> (' + D.meta.source +
+  '), ' + D.meta.tickers.length + ' tickers, ' + D.meta.n_days + ' daily observations from ' +
+  D.meta.start + '. Results generated ' + (D.meta.generated || '').slice(0, 10) + '.';
+
+// Defaults come from config.yaml through data.js, so the page and the library
+// cannot drift apart.
+$('cMethod').value = D_DEF.primary;
+$('cAlpha').value = D_DEF.alpha;
+$('cEntry').value = D_DEF.entryZ; $('cExit').value = D_DEF.exitZ;
+$('cStop').value = D_DEF.stopZ; $('cHold').value = D_DEF.maxHoldingDays;
+$('cCost').value = D_DEF.commissionBps + D_DEF.slippageBps;
+$('cBorrow').value = D_DEF.borrowBps; $('cLag').value = D_DEF.executionLag;
+$('cBreak').checked = D_DEF.breakdownTest;
+$('cCost2').value = D_DEF.commissionBps + D_DEF.slippageBps;
+$('cStop2').value = D_DEF.stopZ;
+$('cExitB').value = D_DEF.exitZ;
+$('cRT').value = 4 * (D_DEF.commissionBps + D_DEF.slippageBps);
+$('cEntryS').value = D_DEF.entryZ;
+const dp = D.detail[D_DEF.pair];
+if (dp && dp.ou && Number.isFinite(dp.ou.half_life)){
+  $('cHLb').value = Math.min(400, Math.max(2, Math.round(dp.ou.half_life)));
+  $('cSeq').value = Math.min(30, Math.max(0.2, +(dp.ou.sigma_eq * 100).toFixed(1)));
+}
+show('screen');
+})();
+</script>
+</body>
+</html>
