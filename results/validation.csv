@@ -1,0 +1,11 @@
+check,metric,value,tolerance,pass
+ADF statistic vs statsmodels.adfuller,max abs difference,1.1501910535116622e-13,1e-08,True
+ADF p-value vs statsmodels.adfuller,max abs difference,5.789813073420191e-14,1e-10,True
+ADF AIC lag order vs statsmodels,mismatches out of 4,0.0,0.0,True
+Engle-Granger vs statsmodels.coint,max abs difference (stat and p),2.7582103268031233e-13,1e-08,True
+Johansen trace/max-eig vs statsmodels,max abs difference,1.2162669506210477e-05,0.0001,True
+Kalman at delta=0 collapses to OLS,"max abs difference in (alpha, beta)",4.2681619349949074e-10,1e-09,True
+"OU half-life, uncorrected (true = 40 days)",median of 300 fits on 504-day samples,28.68797237497038,,True
+"OU half-life, bias-corrected (true = 40 days)",median of 300 fits on 504-day samples,42.8069625114276,0.2,True
+OU first-passage E[T(0 -> 2 sigma)] vs Monte Carlo,MC/analytic ratio at dt=1/64,1.0310370702371028,0.06,True
+"Engle-Granger critical value, N=2 vs N=1 at 5%",the gap most pairs code ignores,-0.47541217471415465,,True

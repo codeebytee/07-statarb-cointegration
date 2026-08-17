@@ -1,0 +1,23 @@
+[00:02:03] loaded 33 tickers x 3927 days (yfinance, as of 2026-08-14)
+[00:02:03] screening 528 pairs over 3927 observations
+    screened 200/528 pairs
+    screened 400/528 pairs
+[00:02:23]   none                   ->  31 discoveries
+[00:02:23]   bonferroni             ->   0 discoveries
+[00:02:23]   benjamini_hochberg     ->   0 discoveries
+[00:02:23]   benjamini_yekutieli    ->   0 discoveries
+[00:02:23]   tradeable after every filter: 0
+[00:02:23] null experiment: 25 trials x 33 random walks (3927 obs each)
+    null trial 1/25: 3 raw, 0 after BH
+    null trial 2/25: 9 raw, 1 after BH
+    null trial 3/25: 7 raw, 0 after BH
+    null trial 4/25: 11 raw, 0 after BH
+    null trial 5/25: 5 raw, 0 after BH
+    null trial 6/25: 6 raw, 0 after BH
+    null trial 7/25: 12 raw, 0 after BH
+    null trial 8/25: 19 raw, 0 after BH
+    null trial 9/25: 19 raw, 0 after BH
+    null trial 10/25: 10 raw, 0 after BH
+    null trial 11/25: 4 raw, 0 after BH
+    null trial 12/25: 8 raw, 0 after BH
+    null trial 13/25: 12 raw, 0 after BH
