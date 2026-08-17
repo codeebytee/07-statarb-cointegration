@@ -1,0 +1,252 @@
+# Every number the library needs lives here. src/ invents no constants.
+# Changing a value here changes a number in results/ and in docs/data.js.
+
+universe:
+  # 33 large-cap US names deliberately arranged in sector clusters, because
+  # cointegration between two randomly chosen stocks is a coin flip and the
+  # point of the screen is to show that even *within* a cluster most of what
+  # the test flags is noise. SPY/IVV/VOO are in on purpose: they track the same
+  # index, so they are the one pair the screen must find, and the one pair whose
+  # spread is too small to trade. That contrast is the whole lesson.
+  tickers:
+    - XOM
+    - CVX
+    - COP
+    - EOG
+    - SLB
+    - JPM
+    - BAC
+    - WFC
+    - C
+    - GS
+    - MS
+    - KO
+    - PEP
+    - PG
+    - CL
+    - KMB
+    - MSFT
+    - ORCL
+    - IBM
+    - CSCO
+    - INTC
+    - TXN
+    - GLD
+    - GDX
+    - NEM
+    - AEM
+    - SPY
+    - IVV
+    - VOO
+    - HD
+    - LOW
+    - T
+    - VZ
+  groups:
+    XOM: Energy
+    CVX: Energy
+    COP: Energy
+    EOG: Energy
+    SLB: Energy
+    JPM: Banks
+    BAC: Banks
+    WFC: Banks
+    C: Banks
+    GS: Banks
+    MS: Banks
+    KO: Staples
+    PEP: Staples
+    PG: Staples
+    CL: Staples
+    KMB: Staples
+    MSFT: Tech
+    ORCL: Tech
+    IBM: Tech
+    CSCO: Tech
+    INTC: Tech
+    TXN: Tech
+    GLD: Gold
+    GDX: Gold
+    NEM: Gold
+    AEM: Gold
+    SPY: Index
+    IVV: Index
+    VOO: Index
+    HD: Retail
+    LOW: Retail
+    T: Telecom
+    VZ: Telecom
+  labels:
+    XOM: Exxon Mobil
+    CVX: Chevron
+    COP: ConocoPhillips
+    EOG: EOG Resources
+    SLB: Schlumberger
+    JPM: JPMorgan
+    BAC: Bank of America
+    WFC: Wells Fargo
+    C: Citigroup
+    GS: Goldman Sachs
+    MS: Morgan Stanley
+    KO: Coca-Cola
+    PEP: PepsiCo
+    PG: Procter & Gamble
+    CL: Colgate-Palmolive
+    KMB: Kimberly-Clark
+    MSFT: Microsoft
+    ORCL: Oracle
+    IBM: IBM
+    CSCO: Cisco
+    INTC: Intel
+    TXN: Texas Instruments
+    GLD: SPDR Gold Shares
+    GDX: Gold miners ETF
+    NEM: Newmont
+    AEM: Agnico Eagle
+    SPY: S&P 500 (SPDR)
+    IVV: S&P 500 (iShares)
+    VOO: S&P 500 (Vanguard)
+    HD: Home Depot
+    LOW: Lowe's
+    T: AT&T
+    VZ: Verizon
+  # VOO listed 2010-09-07; this start keeps the panel complete and rectangular.
+  start: "2011-01-03"
+  end: null                       # null = today
+  cache_file: data/prices.csv
+  trading_days: 252
+  min_history_days: 756
+  # Used only when there is no cache and no network. The synthetic panel is
+  # built with three genuinely cointegrated pairs planted in it so the whole
+  # pipeline is exercised offline, and is labelled as synthetic on the page.
+  synthetic_seed: 20260816
+  synthetic_years: 15
+
+cointegration:
+  # Engle-Granger: ADF on the OLS residual, constant in the cointegrating
+  # regression, no trend. Lag order by AIC up to max_lags (Ng-Perron style
+  # top-down would be an alternative; AIC is the statsmodels default and what
+  # the validation suite pins against).
+  eg_max_lags: 12
+  eg_trend: c                     # c | ct | nc, in the cointegrating regression
+  adf_regression: c               # deterministic terms in the ADF auxiliary reg
+  # Lag selector: aic | bic | tstat. Not a detail - see select_lag's docstring.
+  # BIC is the default because AIC is not consistent for lag order and pins to
+  # eg_max_lags on almost every spread, which costs the test most of its power.
+  eg_ic: bic
+  # Johansen: number of lagged differences in the VECM, and the deterministic
+  # assumption (-1 = none, 0 = constant). The trend case needs its own critical
+  # value table and is refused rather than approximated.
+  johansen_lags: 1
+  johansen_det: 0
+  # A pair only enters the tradeable set if it passes all of these.
+  min_half_life_days: 2.0         # faster than this is microstructure, not value
+  max_half_life_days: 120.0       # slower than this and capital sits idle;
+                                  # measured full-sample these run 70-120 days,
+                                  # which is already slow for a daily strategy
+  min_abs_beta: 0.05              # a hedge ratio near zero is not a pair trade
+  max_abs_beta: 20.0
+  min_crossings_per_year: 4.0     # the spread must actually round-trip
+
+multiple_testing:
+  alpha: 0.05
+  methods: [none, bonferroni, benjamini_hochberg, benjamini_yekutieli]
+  primary: benjamini_hochberg
+  # The null experiment: how many "cointegrated pairs" does the same screen
+  # find in the same number of independent random walks?
+  # 25 trials x 528 pairs = 13,200 Engle-Granger tests on pure random walks.
+  # The trial count is low because the *multiplicity* has to match the real
+  # screen exactly (same 33 series, same 528 pairs) or the comparison is not
+  # like for like, and that costs about seven minutes.
+  null_trials: 25
+  null_series: 33
+  null_seed: 20260816
+
+kalman:
+  # State = [alpha_t, beta_t]. delta sets the state noise relative to the
+  # observation noise: Q = delta/(1-delta) * Ve * diag(q_alpha, 1).
+  #
+  # delta is a PRIOR, not a fit. Maximum likelihood maximises one-step-ahead
+  # forecast accuracy and therefore always wants the fastest filter on the
+  # grid, which re-explains every dislocation as a change in beta and leaves a
+  # 3-day "spread" that is bid-ask bounce. 1e-5 corresponds to a hedge ratio
+  # that takes on the order of a year to move materially, which is a defensible
+  # statement about two businesses; it was not tuned on returns.
+  delta: 1.0e-5
+  obs_var: 1.0e-3                 # only a starting value; profiled by MLE
+  # State noise on the intercept, as a multiple of the beta state noise. Zero
+  # pins the equilibrium level, which is what makes the spread tradeable at all
+  # - see the module docstring in src/models/kalman.py. Exposed so the app's
+  # stress panel can turn it on and show the signal disappear.
+  q_alpha: 0.0
+  fit_by_mle: false               # true reproduces the failure described above
+  delta_grid: [1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2]
+  init_var: 1.0                   # diffuse-ish prior on the initial state
+  burn_in_days: 60                # filter output before this is not traded on
+
+ou:
+  # Spread modelled as dX = kappa (mu - X) dt + sigma dW, estimated from the
+  # exact discrete-time AR(1) representation.
+  dt_days: 1.0
+  trading_days: 252
+  # Bertram (2010) optimal band search: maximise expected return per unit time
+  # net of a round-trip cost, over a grid of entry levels in units of sigma_eq.
+  band_grid_lo: 0.25
+  band_grid_hi: 3.5
+  band_grid_n: 66
+  transaction_cost_sigma: 0.0     # set from the backtest cost model at runtime
+
+backtest:
+  # --- windows ---
+  train_days: 504                 # 2y in-sample estimation of beta / OU params
+  trade_days: 126                 # 6m out-of-sample trading before re-estimation
+  # --- signal ---
+  entry_z: 2.0
+  exit_z: 0.5
+  stop_z: 4.0                     # spread blows through this => flat, take loss
+  max_holding_days: 60            # a mean-reverting trade that has not reverted
+  hedge: kalman                   # kalman | static | rolling
+  rolling_beta_days: 252
+  # --- the breakdown stop ---
+  # Re-test cointegration on a rolling window; if the p-value stays above the
+  # threshold for confirm_days, stop trading the pair until it passes again.
+  # Threshold and window are laxer than the screen's. A 252-day window has so
+  # little power that demanding p < 0.10 halts trading ~90% of the time on
+  # every pair in this universe, including the ones that pass full-sample -
+  # the stop then measures the test's power, not the pair's health. Requiring
+  # p > 0.5 on a 2-year window means "the evidence is positively gone", not
+  # merely "absent", which is the distinction a breakdown stop should make.
+  breakdown_test: true
+  breakdown_window: 504
+  breakdown_pvalue: 0.50
+  breakdown_confirm_days: 20
+  breakdown_every: 5              # re-run the test every N days, carry forward
+  # --- costs (all one-way unless stated) ---
+  commission_bps: 1.0             # per leg, per side
+  slippage_bps: 4.0               # half-spread + impact, per leg, per side
+  borrow_bps_annual: 50.0         # stock loan fee on the short leg, act/360
+  short_rebate_bps_annual: 0.0    # assume no rebate credit; conservative
+  # --- sizing / execution ---
+  gross_leverage: 1.0             # $1 long + $1 short per unit of capital
+  execution_lag_days: 1           # signal from t-1 close, fill at t close
+  vol_target: null                # null = no vol targeting
+  # --- sweeps ---
+  grid_entry_z: [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.5]
+  grid_exit_z: [0.0, 0.25, 0.5, 0.75, 1.0, 1.5]
+  grid_stop_z: [3.0, 4.0, 5.0, 99.0]
+
+decay:
+  # The out-of-sample decay study: rank pairs on the first split, trade them on
+  # the second, and compare. This is the number that tells you whether the
+  # screen found anything.
+  n_splits: 4
+  top_n: 20
+  min_pairs: 5
+
+frontend:
+  round_decimals: 6
+  price_decimals: 4
+  data_file: docs/data.js
+  # How many screened pairs ship with full detail; the rest ship as screen rows.
+  detail_pairs: 24
+  default_pair: null              # null = highest-ranked surviving pair

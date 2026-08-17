@@ -1,0 +1,22 @@
+# Needed only to re-run the research and regenerate docs/data.js.
+# The interface itself (docs/index.html) needs nothing installed - just a browser.
+#
+# Pinned to the versions this project was developed and validated against.
+# Python 3.14.4.
+
+numpy==2.4.6
+scipy==1.18.0
+pandas==3.0.3
+matplotlib==3.11.0
+PyYAML==6.0.3
+pytest==9.1.1
+
+# Used by tests/test_unitroot.py and tests/test_cointegration.py to check the
+# hand-rolled ADF and Johansen implementations against a reference. The library
+# does not import it at runtime; skip it and those cross-checks skip themselves.
+statsmodels==0.14.6
+
+# Optional: only used by scripts/refresh_data.py to re-pull the price panel.
+# Everything works without it - src/data/universe.py falls back to the committed
+# CSV snapshot in data/, and then to a labelled synthetic panel.
+yfinance==1.5.1
